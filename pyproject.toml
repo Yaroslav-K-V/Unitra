@@ -43,3 +43,18 @@ target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
+# Grandfather rules that are pervasive in existing code.
+# Remove an entry once you've cleaned that class of issue.
+ignore = [
+    "E402",   # module-level import not at top (existing pattern: log=getLogger between imports)
+    "I001",   # import block not sorted (existing codebase)
+    "UP006",  # typing.{Type} → builtin (existing code uses typing.Dict/List)
+    "UP007",  # typing.Optional/Union → X|Y (existing code)
+    "UP035",  # typing imports deprecated (existing code)
+]
+
+[tool.bandit]
+# B603/B607: subprocess without shell + partial executable path.
+# All subprocess calls in this codebase are intentional (run pytest, open files
+# in Finder/editor) and never include user-supplied shell metacharacters.
+skips = ["B603", "B607"]

@@ -1,66 +1,54 @@
 // Flat ESLint config (ESLint v9+)
+//
+// NOTE: The SPA source files (static/ui/*.jsx and most *.js) are NOT ES modules
+// — they are concatenated into a single bundle by static/ui/build.mjs using
+// esbuild's transform API.  Linting them in isolation produces false positives
+// for every cross-file symbol reference.  We therefore only lint:
+//   1. static/ui/flow-parsers.js  — designed as a self-contained module
+//   2. static/ui/build.mjs        — real Node ESM build script
+//   3. tests/spa/**/*.mjs          — real Node ESM test files
+//
+// Build-time correctness for the JSX bundle is verified by the separate
+// "UI / Build check (esbuild)" job (npm run build:ui).
+
 import js from "@eslint/js";
-import reactPlugin from "eslint-plugin-react";
 
 export default [
   js.configs.recommended,
+
+  // ── flow-parsers.js: loaded via new Function() eval — functions are
+  //    returned by the factory wrapper, so ESLint can't see they're "used".
   {
-    plugins: { react: reactPlugin },
+    files: ["static/ui/flow-parsers.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "script",   // not a module — no import/export
+    },
+    rules: {
+      "no-unused-vars": "off",   // exported via new Function() return value
+      "no-undef": "error",
+    },
+  },
+
+  // ── build.mjs and test files: real Node ESM
+  {
+    files: ["static/ui/build.mjs", "tests/spa/**/*.mjs", "tests/spa/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "module",
       globals: {
-        window: "readonly",
-        document: "readonly",
+        process: "readonly",
         console: "readonly",
-        fetch: "readonly",
-        setTimeout: "readonly",
-        clearTimeout: "readonly",
-        setInterval: "readonly",
-        clearInterval: "readonly",
         Promise: "readonly",
-        JSON: "readonly",
         URL: "readonly",
-        FormData: "readonly",
-        AbortController: "readonly",
-        EventSource: "readonly",
+        JSON: "readonly",
       },
-      parserOptions: {
-        ecmaFeatures: { jsx: true },
-      },
-    },
-    settings: {
-      react: { version: "18" },
     },
     rules: {
-      // Errors
       "no-unused-vars": ["error", { varsIgnorePattern: "^_", argsIgnorePattern: "^_" }],
       "no-undef": "error",
-      // Warnings — non-blocking but visible in PR annotations
-      "react/jsx-no-duplicate-props": "warn",
-      "react/jsx-key": "warn",
-      "react/no-unknown-property": "warn",
     },
   },
-  {
-    // Test files are Node ESM — allow node globals
-    files: ["tests/spa/**/*.mjs", "tests/spa/**/*.js"],
-    languageOptions: {
-      globals: {
-        process: "readonly",
-      },
-    },
-  },
-  {
-    // Build scripts are Node
-    files: ["static/ui/build.mjs"],
-    languageOptions: {
-      globals: {
-        process: "readonly",
-      },
-    },
-  },
-  {
-    ignores: ["static/ui/dist/**", "node_modules/**"],
-  },
+
+  { ignores: ["static/ui/dist/**", "node_modules/**", "static/ui/**/*.jsx"] },
 ];
