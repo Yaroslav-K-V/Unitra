@@ -1,0 +1,58 @@
+name: UI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "static/ui/**"
+      - "tests/spa/**"
+      - "package.json"
+      - "package-lock.json"
+  pull_request:
+    branches: [main]
+    paths:
+      - "static/ui/**"
+      - "tests/spa/**"
+      - "package.json"
+      - "package-lock.json"
+
+concurrency:
+  group: ui-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spa-tests:
+    name: SPA unit tests (Vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Run Vitest suite
+        run: npm run test:ui
+
+  build-check:
+    name: Build check (esbuild)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Verify SPA bundle compiles
+        run: npm run check:ui

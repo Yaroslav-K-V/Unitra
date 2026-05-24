@@ -9,10 +9,14 @@
     "watch:ui": "node static/ui/build.mjs --watch",
     "check:ui": "node static/ui/build.mjs --check",
     "test:ui": "vitest run --root tests/spa",
-    "test:ui:watch": "vitest --root tests/spa"
+    "test:ui:watch": "vitest --root tests/spa",
+    "lint:js": "eslint \"static/ui/**/*.jsx\" \"static/ui/**/*.js\" \"tests/spa/**/*.mjs\""
   },
   "devDependencies": {
+    "@eslint/js": "^9.0.0",
     "esbuild": "^0.24.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-react": "^7.37.0",
     "vitest": "^2.1.9"
   }
 }
