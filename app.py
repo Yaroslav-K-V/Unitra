@@ -41,12 +41,14 @@ if sys.platform.startswith("linux"):
         )
 
 from flask import Flask
+from routes._security import csrf_guard
 from routes.pages    import pages_bp
 from routes.desktop import desktop_bp
 from routes.generate import generate_bp
 from routes.runner   import runner_bp
 from routes.workspace import workspace_bp
 from routes.flow_history import flow_history_bp
+from routes.flow_library import flow_library_bp
 from src.api import Api
 from src.config import load_config
 import webview
@@ -54,12 +56,14 @@ import webview
 
 def create_app() -> Flask:
     flask_app = Flask(__name__)
+    flask_app.before_request(csrf_guard)
     flask_app.register_blueprint(pages_bp)
     flask_app.register_blueprint(desktop_bp)
     flask_app.register_blueprint(generate_bp)
     flask_app.register_blueprint(runner_bp)
     flask_app.register_blueprint(workspace_bp)
     flask_app.register_blueprint(flow_history_bp)
+    flask_app.register_blueprint(flow_library_bp)
     return flask_app
 
 

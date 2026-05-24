@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import sys
 from statistics import mean
 
 from flask import Blueprint, jsonify, request
@@ -121,6 +124,47 @@ def desktop_settings_save():
             "ai_policy": result.ai_policy.to_dict(),
         }
     )
+
+
+@desktop_bp.route("/api/desktop/open", methods=["POST"])
+def desktop_open():
+    """Open a path in the native file manager / editor.
+
+    Same path-safety stance as /run-tests: must resolve to an existing absolute
+    path that isn't a system root. macOS uses `open`, Windows uses `os.startfile`,
+    Linux uses `xdg-open`.
+    """
+    body = request.get_json() or {}
+    raw = (body.get("path") or "").strip()
+    if not raw:
+        return jsonify({"error": "path is required"}), 400
+    try:
+        resolved = os.path.realpath(raw)
+    except (OSError, ValueError) as exc:
+        return jsonify({"error": f"invalid path: {exc}"}), 400
+    if not os.path.exists(resolved):
+        return jsonify({"error": f"path does not exist: {resolved}"}), 400
+    # Conservative system-path denylist — same idea as routes/runner.py:_safe_workdir.
+    forbidden = ("/etc", "/bin", "/sbin", "/boot", "/proc", "/sys", "/dev",
+                 "/private/etc", "/private/sbin", "/System", "/usr/bin", "/usr/sbin",
+                 "C:\\Windows\\System32")
+    norm = resolved.rstrip(os.sep)
+    for bad in forbidden:
+        if norm == bad or norm.startswith(bad + os.sep):
+            return jsonify({"error": f"path is in a protected system location: {bad}"}), 400
+
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", resolved])
+        elif sys.platform.startswith("win"):
+            os.startfile(resolved)  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen(["xdg-open", resolved])
+    except OSError as exc:
+        log.warning("desktop open failed: %s", exc)
+        return jsonify({"error": f"failed to launch viewer: {exc}"}), 500
+    log.info("desktop open: %r", resolved)
+    return jsonify({"ok": True, "path": resolved})
 
 
 def _task_label(kind: str) -> str:

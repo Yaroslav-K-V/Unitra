@@ -277,4 +277,39 @@ function TweaksPanelV2({ resultStyle, onResultStyle, useAI, onUseAI, hints, onHi
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<AppV2/>);
+class AppErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { err: null, info: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err, info) {
+    this.setState({ err, info });
+    try { console.error('AppErrorBoundary caught:', err, info); } catch {}
+  }
+  reset = () => { this.setState({ err: null, info: null }); };
+  reload = () => { try { window.location.reload(); } catch {} };
+  render() {
+    if (!this.state.err) return this.props.children;
+    const e = this.state.err;
+    const stack = (this.state.info?.componentStack || '').split('\n').slice(0, 8).join('\n');
+    return (
+      <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'var(--bg)'}}>
+        <div style={{maxWidth:640,background:'var(--card)',border:'1px solid var(--border)',borderLeft:'4px solid var(--accent)',borderRadius:14,padding:'28px 32px',boxShadow:'0 18px 40px var(--shadow)',color:'var(--text)'}}>
+          <div style={{fontSize:11,fontWeight:700,letterSpacing:'.12em',textTransform:'uppercase',color:'var(--accent-dark)',marginBottom:6}}>Crashed</div>
+          <h2 style={{fontSize:22,fontWeight:600,marginBottom:8,letterSpacing:'-0.02em'}}>Unitra hit an unexpected error.</h2>
+          <p style={{fontSize:13.5,color:'var(--text-muted)',lineHeight:1.65,marginBottom:14}}>Your last action triggered a runtime error. Your flow data is safe — it lives in localStorage. Try recovering first; if it persists, reload.</p>
+          <div style={{padding:'10px 12px',background:'var(--meta-bg)',border:'1px solid var(--border-inner)',borderRadius:8,fontFamily:'JetBrains Mono,monospace',fontSize:11.5,color:'var(--text)',whiteSpace:'pre-wrap',wordBreak:'break-word',marginBottom:14}}>
+            <strong style={{color:'var(--accent-dark)'}}>{e.name || 'Error'}:</strong> {e.message || String(e)}
+            {stack && <div style={{marginTop:8,opacity:.7,fontSize:10.5,lineHeight:1.5}}>{stack}</div>}
+          </div>
+          <div style={{display:'flex',gap:10}}>
+            <button onClick={this.reset} style={{padding:'8px 16px',borderRadius:8,border:'none',background:'var(--accent)',color:'#fff',fontWeight:600,fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>Try again</button>
+            <button onClick={this.reload} style={{padding:'8px 16px',borderRadius:8,border:'1px solid var(--border)',background:'var(--card)',color:'var(--text)',fontWeight:500,fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>Reload app</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <AppErrorBoundary><AppV2/></AppErrorBoundary>
+);

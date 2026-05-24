@@ -424,12 +424,12 @@ function Activity({ useAI, resultVariant, toast, onOpenFlow }) {
     const avgLabel = avgMs < 1000 ? `${avgMs}ms` : `${(avgMs/1000).toFixed(2)}s`;
     const last = filtered[filtered.length - 1];
     const lastRel = window.UnitraHistory?.relTime?.(last.ts) || '';
-    const passColor = passRate >= 90 ? '#2e7d32' : passRate >= 70 ? null : '#b71c1c';
+    const passColor = passRate >= 90 ? 'var(--run-pass-text)' : passRate >= 70 ? null : 'var(--run-fail-text)';
     return [
       {label:'Runs',         val:String(total),          sub: scope === 'all' ? 'across all flows' : `in ${scope}`, icon:<Icon.Bolt/>},
       {label:'Pass rate',    val:`${passRate}%`,         sub:`${passes} pass / ${total - passes} fail`, icon:<Icon.Sparkle/>, valColor: passColor},
       {label:'Avg run time', val:avgLabel,               sub:`mean of ${total} runs`, icon:<Icon.Clock/>},
-      {label:'Last run',     val: last.status,           sub: lastRel + ' · ' + (last.flowName || ''), icon:<Icon.Chart/>, valColor: last.status === 'PASS' ? '#2e7d32' : '#b71c1c'},
+      {label:'Last run',     val: last.status,           sub: lastRel + ' · ' + (last.flowName || ''), icon:<Icon.Chart/>, valColor: last.status === 'PASS' ? 'var(--run-pass-text)' : 'var(--run-fail-text)'},
     ];
   }, [scope, liveRuns.length]);
 
@@ -1003,6 +1003,32 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
   const [repairPolicy, setRepairPolicy] = React.useState('auto');
   const [explainPolicy, setExplainPolicy] = React.useState('off');
   const [saving, setSaving] = React.useState(false);
+  const [testState, setTestState] = React.useState(null); // {status:'ok'|'err'|'busy', ms, msg}
+
+  const testConnection = async () => {
+    setTestState({ status: 'busy' });
+    const t0 = performance.now();
+    try {
+      const res = await Promise.race([
+        fetch('/generate-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: 'def add(a, b):\n    return a + b\n' }),
+        }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout (30s)')), 30000)),
+      ]);
+      const ms = Math.round(performance.now() - t0);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setTestState({ status: 'err', ms, msg: data.error || `HTTP ${res.status}` });
+      } else {
+        const n = data.tests_generated || 0;
+        setTestState({ status: 'ok', ms, msg: `${n} test${n === 1 ? '' : 's'} generated` });
+      }
+    } catch (err) {
+      setTestState({ status: 'err', ms: Math.round(performance.now() - t0), msg: err.message || String(err) });
+    }
+  };
   const hydratedRef = React.useRef(false);
 
   // Hydrate from Flask backend on mount.
@@ -1173,9 +1199,24 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               </div>
               {hints && <span className="settings-hint">Scales page padding and card spacing.</span>}
             </div>
-            <div className="settings-row">
+            <div className="settings-row" style={{flexWrap:'wrap',alignItems:'center'}}>
               <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
+              <button type="button" className="btn-secondary" disabled={testState?.status === 'busy'} onClick={testConnection}>
+                {testState?.status === 'busy' ? 'Testing…' : 'Test connection'}
+              </button>
               <button type="button" className="btn-ghost" onClick={()=>{setProvider('OpenAI');setModel('gpt-4o-mini');setApiKey('');toast('Reset (not yet saved)');}}>Reset to defaults</button>
+              {testState && testState.status !== 'busy' && (
+                <span style={{
+                  display:'inline-flex',alignItems:'center',gap:6,padding:'6px 12px',borderRadius:999,
+                  fontSize:12,fontWeight:600,marginLeft:'auto',
+                  background: testState.status === 'ok' ? 'var(--run-pass-bg)' : 'var(--run-fail-bg)',
+                  color:      testState.status === 'ok' ? 'var(--run-pass-text)' : 'var(--run-fail-text)',
+                  border:     `1px solid ${testState.status === 'ok' ? 'var(--run-pass-border)' : 'var(--run-fail-border)'}`,
+                }}>
+                  <span aria-hidden style={{width:7,height:7,borderRadius:'50%',background:'currentColor'}}/>
+                  {testState.status === 'ok' ? 'OK' : 'Failed'} · {testState.ms}ms · {testState.msg}
+                </span>
+              )}
             </div>
           </form>
           <div className="settings-info-box" style={{marginTop:20}}>

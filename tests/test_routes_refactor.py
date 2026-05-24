@@ -279,12 +279,15 @@ class StubContainer:
 
 
 def _build_app():
+    from routes._security import csrf_guard
+
     app = flask.Flask(
         __name__,
         root_path=os.getcwd(),
         template_folder="templates",
         static_folder="static",
     )
+    app.before_request(csrf_guard)
     app.register_blueprint(generate_bp)
     app.register_blueprint(runner_bp)
     app.register_blueprint(workspace_bp)
@@ -581,6 +584,40 @@ def test_ai_redirects_to_workspace():
     response = client.get("/ai")
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/workspace")
+
+
+def test_csrf_guard_blocks_cross_origin_post():
+    client = _build_app().test_client()
+    r = client.post("/run-tests", json={"test_code": "def t(): pass"}, headers={"Origin": "http://evil.example.com"})
+    assert r.status_code == 403
+    assert "cross-origin" in r.get_json()["error"]
+
+
+def test_csrf_guard_allows_loopback_origin():
+    import routes.runner as runner_module
+    import unittest.mock as mock
+    monkey = mock.patch.object(runner_module, "get_container", lambda: StubContainer())
+    monkey.start()
+    try:
+        client = _build_app().test_client()
+        r = client.post("/run-tests", json={"test_code": "def t(): pass"}, headers={"Origin": "http://127.0.0.1:5000"})
+        assert r.status_code == 200
+    finally:
+        monkey.stop()
+
+
+def test_csrf_guard_allows_native_callers_without_origin():
+    # CLI / pywebview-internal requests don't send Origin; we allow them.
+    import routes.runner as runner_module
+    import unittest.mock as mock
+    monkey = mock.patch.object(runner_module, "get_container", lambda: StubContainer())
+    monkey.start()
+    try:
+        client = _build_app().test_client()
+        r = client.post("/run-tests", json={"test_code": "def t(): pass"})
+        assert r.status_code == 200
+    finally:
+        monkey.stop()
 
 
 def test_all_page_routes_serve_prototype_spa():

@@ -39,7 +39,11 @@
     --btn-secondary-bg:#2e2c28;--btn-secondary-hover:#383530;
     --meta-bg:#2a2820;--icon-bg:#2e2418;--tag-bg:#2a2820;--topbar-bg:rgba(26,25,22,0.9);
     --shadow:rgba(0,0,0,0.2);--shadow-strong:rgba(0,0,0,0.32);
+    --run-pass-bg:#1d2a1f; --run-pass-text:#9bd29f; --run-pass-border:#2d4630;
+    --run-fail-bg:#2a1817; --run-fail-text:#e08585; --run-fail-border:#4a2625;
+    --banner-warn-bg:#3a3119; --banner-warn-border:#5a4a25; --banner-warn-text:#f2d99c;
 }
+:root { --banner-warn-bg:#fff3cd; --banner-warn-border:#ffe69c; --banner-warn-text:#664d03; }
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;transition:background .2s,color .2s}

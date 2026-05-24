@@ -13,6 +13,7 @@ const files = [
   "screens.jsx",
   "console.jsx",
   "flow-icons.jsx",
+  "flow-parsers.js",
   "flow-data.jsx",
   "flow-history.jsx",
   "flow-library.jsx",
@@ -24,7 +25,7 @@ const files = [
   "prototype-v2.jsx",
 ];
 
-async function build() {
+async function build({ minify = false } = {}) {
   const chunks = [];
   for (const name of files) {
     const src = await readFile(join(here, name), "utf8");
@@ -36,14 +37,16 @@ async function build() {
     loader: "jsx",
     jsx: "transform",
     target: "es2018",
-    sourcemap: "inline",
+    sourcemap: minify ? false : "inline",
     legalComments: "none",
+    minify,
   });
 
   await mkdir(distDir, { recursive: true });
   await writeFile(bundlePath, result.code);
   const ts = new Date().toISOString().slice(11, 19);
-  console.log(`[${ts}] built dist/bundle.js (${result.code.length.toLocaleString()} bytes)`);
+  const label = minify ? "minified" : "dev";
+  console.log(`[${ts}] built dist/bundle.js (${result.code.length.toLocaleString()} bytes, ${label})`);
 }
 
 async function isStale() {
@@ -67,7 +70,8 @@ if (args.includes("--check")) {
   process.exit(0);
 }
 
-await build();
+const minify = args.includes("--minify") || args.includes("--prod");
+await build({ minify });
 
 if (args.includes("--watch")) {
   console.log("Watching for .jsx changes…");
@@ -75,7 +79,7 @@ if (args.includes("--watch")) {
     try {
       for await (const evt of watch(here, { recursive: false })) {
         if (evt.filename && evt.filename.endsWith(".jsx")) {
-          try { await build(); } catch (err) { console.error("build failed:", err.message); }
+          try { await build({ minify }); } catch (err) { console.error("build failed:", err.message); }
         }
       }
     } catch (err) {
