@@ -45,7 +45,39 @@ function writeLibrary(lib) {
     const active = lib.flows.find(f => f.id === lib.activeId);
     if (active) localStorage.setItem(LS_LEGACY, JSON.stringify({ workflow: active.workflow, view: active.view, theme: 'light' }));
   } catch {}
+  // Fire-and-forget mirror to backend (debounced via timer).
+  if (typeof window !== 'undefined') {
+    clearTimeout(window.__unitraFlowsSync);
+    window.__unitraFlowsSync = setTimeout(() => {
+      try {
+        fetch('/api/flows', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ flows: lib.flows, activeId: lib.activeId }),
+        }).catch(() => {});
+      } catch {}
+    }, 400);
+  }
 }
+
+// Boot-time hydrate: if the backend has flows and localStorage is empty/seed-only,
+// pull them in. Otherwise leave LS authoritative (latest user edits win).
+async function hydrateLibraryFromServer() {
+  try {
+    const res = await fetch('/api/flows');
+    if (!res.ok) return;
+    const remote = await res.json();
+    if (!remote?.flows || !Array.isArray(remote.flows) || !remote.flows.length) return;
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem(LS_LIBRARY) || 'null'); } catch {}
+    const localOnlySeed = !local || !local.flows || local.flows.length === 0
+      || (local.flows.length === 1 && (local.flows[0].tags || []).includes('sample'));
+    if (localOnlySeed) {
+      try { localStorage.setItem(LS_LIBRARY, JSON.stringify(remote)); } catch {}
+    }
+  } catch {}
+}
+hydrateLibraryFromServer();
 function updateFlow(id, patch) {
   const lib = readLibrary();
   const idx = lib.flows.findIndex(f => f.id === id);

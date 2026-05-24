@@ -97,7 +97,11 @@ body { font-family:'Inter',-apple-system,sans-serif; background:var(--bg); color
 .flow-canvas-stage { position:absolute; top:0; left:0; width:5000px; height:3500px; transform-origin:0 0; }
 .flow-edges { position:absolute; inset:0; pointer-events:none; overflow:visible; }
 .flow-edge { fill:none; stroke:var(--text-faint); stroke-width:2; opacity:.5; transition:stroke .15s, opacity .15s, stroke-width .15s; }
-.flow-edge.active { stroke:var(--accent); opacity:1; stroke-width:2.4; }
+.flow-edge.active { stroke:var(--accent); opacity:1; stroke-width:2.4; filter:drop-shadow(0 0 4px rgba(217,119,87,.35)); }
+.flow-lasso { fill:rgba(217,119,87,.08); stroke:var(--accent); stroke-width:1.2; stroke-dasharray:4 3; pointer-events:none; }
+.flow-log-raw-btn { margin-left:auto; padding:0 8px; border:1px solid var(--border-inner); background:transparent; border-radius:5px; color:var(--text-faint); cursor:pointer; font-family:inherit; font-size:12px; line-height:18px; opacity:0; transition:opacity .12s; }
+.flow-log-line:hover .flow-log-raw-btn { opacity:.85; }
+.flow-log-raw-btn:hover { background:var(--meta-bg); color:var(--text-muted); opacity:1; }
 .flow-edge.pass { stroke:var(--cat-output); opacity:.75; }
 .flow-edge.fail { stroke:var(--run-fail-text); opacity:.7; }
 .flow-edge.selected { opacity:1; stroke:var(--accent); stroke-width:2.6; }

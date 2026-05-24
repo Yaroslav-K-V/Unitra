@@ -1,16 +1,30 @@
 // flow-inspector.jsx — right-side configuration & output inspector
 
 function RevealButton({ path }) {
-  const api = (typeof window !== 'undefined') && window.pywebview?.api?.reveal_in_finder;
-  if (!api || !path) return null;
+  if (!path) return null;
   const onClick = async () => {
+    // Prefer pywebview JS API (more precise: "reveal" highlights file inside its folder).
+    const pyApi = (typeof window !== 'undefined') && window.pywebview?.api?.reveal_in_finder;
+    if (pyApi) {
+      try {
+        const res = await window.pywebview.api.reveal_in_finder(path);
+        if (res?.error) console.warn('reveal_in_finder:', res.error);
+        return;
+      } catch (e) { console.warn(e); /* fall through */ }
+    }
+    // Browser fallback: hit the Flask /api/desktop/open endpoint.
     try {
-      const res = await window.pywebview.api.reveal_in_finder(path);
-      if (res?.error) console.warn('reveal_in_finder:', res.error);
+      const r = await fetch('/api/desktop/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) console.warn('desktop open:', data.error || `HTTP ${r.status}`);
     } catch (e) { console.warn(e); }
   };
   return (
-    <button type="button" onClick={onClick} title="Reveal in Finder/Explorer"
+    <button type="button" onClick={onClick} title="Open in Finder/Explorer"
       style={{padding:'4px 8px',borderRadius:6,border:'1px solid var(--border-inner)',background:'var(--card)',color:'var(--text-muted)',cursor:'pointer',fontSize:11,fontFamily:'inherit'}}>
       ⤴ Open
     </button>
@@ -208,6 +222,8 @@ function ParamsForm({ node, set }) {
           <Field label="System prompt" hint="Optional override. Keep it short.">
             <textarea className="fi-textarea" placeholder="You write minimal pytest cases…" value={c.system||''} onChange={e=>set('system',e.target.value)}/>
           </Field>
+          <ToggleRow label="Stream tokens" v={c.stream !== false} on={v => set('stream', v)}
+            hint="When on, tokens stream live into the Output tab. Turn off for one-shot completions."/>
         </React.Fragment>
       );
     }

@@ -71,6 +71,7 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
   const [favNodes, setFavNodes] = React.useState(() => { try { return JSON.parse(localStorage.getItem('unitra-fav-nodes-v1') || '[]'); } catch { return []; } });
   const [hiddenCats, setHiddenCats] = React.useState(() => { try { return JSON.parse(localStorage.getItem('unitra-hidden-cats-v1') || '[]'); } catch { return []; } });
   const [onboarded, setOnboarded] = React.useState(() => { try { return localStorage.getItem('unitra-onboarded-v1') === '1'; } catch { return true; } });
+  const [rawOutputModal, setRawOutputModal] = React.useState(null);
   const dismissOnboarding = () => { try { localStorage.setItem('unitra-onboarded-v1', '1'); } catch {}; setOnboarded(true); };
   React.useEffect(() => { try { localStorage.setItem('unitra-fav-nodes-v1', JSON.stringify(favNodes)); } catch {} }, [favNodes]);
   React.useEffect(() => { try { localStorage.setItem('unitra-hidden-cats-v1', JSON.stringify(hiddenCats)); } catch {} }, [hiddenCats]);
@@ -87,6 +88,8 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
   const viewportRef = React.useRef(null);
   const dragRef = React.useRef(null);
   const panRef = React.useRef(null);
+  const lassoRef = React.useRef(null); // { startStage:{x,y}, additive:bool }
+  const [lasso, setLasso] = React.useState(null); // {x,y,w,h} in stage coords
   const runTimersRef = React.useRef([]);
 
   // ── Persist ──────────────────────────────────────────
@@ -183,6 +186,60 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
       return next;
     });
   };
+  // ── Auto-layout (layered topological) ────────────────
+  const autoLayout = () => {
+    const nodes = workflow.nodes;
+    const edges = workflow.edges;
+    if (!nodes.length) return;
+    // Compute longest-path rank from sources.
+    const inDeg = {}; nodes.forEach(n => { inDeg[n.id] = 0; });
+    edges.forEach(e => { if (inDeg[e.to] != null) inDeg[e.to] += 1; });
+    const rank = {};
+    const adj = {}; edges.forEach(e => { (adj[e.from] = adj[e.from] || []).push(e.to); });
+    const queue = nodes.filter(n => inDeg[n.id] === 0).map(n => n.id);
+    queue.forEach(id => { rank[id] = 0; });
+    const indeg2 = { ...inDeg };
+    while (queue.length) {
+      const id = queue.shift();
+      const next = adj[id] || [];
+      for (const t of next) {
+        rank[t] = Math.max(rank[t] ?? 0, (rank[id] ?? 0) + 1);
+        indeg2[t] -= 1;
+        if (indeg2[t] === 0) queue.push(t);
+      }
+    }
+    // Nodes left without rank (cycles/orphans) — assign max+1.
+    const maxRank = Math.max(0, ...Object.values(rank));
+    nodes.forEach(n => { if (rank[n.id] == null) rank[n.id] = maxRank + 1; });
+    // Group by rank.
+    const layers = {};
+    nodes.forEach(n => {
+      const r = rank[n.id];
+      (layers[r] = layers[r] || []).push(n);
+    });
+    const COL_W = NODE_W + 80;
+    const ROW_H = NODE_H + 50;
+    const ORIGIN_X = 80;
+    const ORIGIN_Y = 80;
+    const moved = nodes.map(n => {
+      const r = rank[n.id];
+      const col = layers[r];
+      const idx = col.findIndex(x => x.id === n.id);
+      // Center each column vertically around the tallest column's midpoint.
+      const tallest = Math.max(...Object.values(layers).map(l => l.length));
+      const offsetY = (tallest - col.length) * ROW_H / 2;
+      return {
+        ...n,
+        x: ORIGIN_X + r * COL_W,
+        y: ORIGIN_Y + offsetY + idx * ROW_H,
+      };
+    });
+    commitWorkflow(w => ({ ...w, nodes: moved }));
+    // Reset view to fit.
+    setView({ x: -ORIGIN_X + 40, y: -ORIGIN_Y + 40, scale: 0.85 });
+    showToast('Auto-layout applied');
+  };
+
   const undo = () => {
     if (historyIdx > 0) {
       const next = historyRef.current[historyIdx - 1];
@@ -303,18 +360,51 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
   const onViewportPointerDown = (e) => {
     const armed = viewportRef.current?.classList.contains('panning-armed');
     const isBg = e.target.classList && (e.target.classList.contains('flow-canvas-viewport') || e.target.classList.contains('flow-canvas-stage') || e.target.tagName === 'svg');
-    if (armed || isBg) {
-      setSelectedNode(null);
-      setSelectedNodes(new Set());
-      setSelectedEdge(null);
+    if (!isBg && !armed) return;
+    if (armed) {
+      // Space-armed → pan from anywhere
       panRef.current = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
       viewportRef.current?.classList.add('panning');
       e.currentTarget.setPointerCapture(e.pointerId);
+      return;
     }
+    // Background click, no space → start lasso (or pan with middle-button)
+    if (e.button === 1 || e.button === 2) {
+      panRef.current = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+      viewportRef.current?.classList.add('panning');
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    if (!additive) {
+      setSelectedNode(null);
+      setSelectedNodes(new Set());
+      setSelectedEdge(null);
+    }
+    const start = screenToStage(e.clientX, e.clientY);
+    lassoRef.current = { startStage: start, additive, original: additive ? new Set(selectedNodes) : new Set() };
+    setLasso({ x: start.x, y: start.y, w: 0, h: 0 });
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onViewportPointerMove = (e) => {
     if (panRef.current) {
       setView(v => ({ ...v, x: panRef.current.vx + (e.clientX - panRef.current.sx), y: panRef.current.vy + (e.clientY - panRef.current.sy) }));
+    }
+    if (lassoRef.current) {
+      const cur = screenToStage(e.clientX, e.clientY);
+      const { startStage } = lassoRef.current;
+      const x = Math.min(startStage.x, cur.x);
+      const y = Math.min(startStage.y, cur.y);
+      const w = Math.abs(cur.x - startStage.x);
+      const h = Math.abs(cur.y - startStage.y);
+      setLasso({ x, y, w, h });
+      // Live update selection: nodes whose rect intersects lasso rect.
+      const inside = workflow.nodes
+        .filter(n => n.x < x + w && n.x + NODE_W > x && n.y < y + h && n.y + NODE_H > y)
+        .map(n => n.id);
+      const next = new Set(lassoRef.current.original);
+      for (const id of inside) next.add(id);
+      setSelectedNodes(next);
     }
     if (dragRef.current) {
       const { nodeId, offX, offY } = dragRef.current;
@@ -333,6 +423,11 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
     if (panRef.current) {
       panRef.current = null;
       viewportRef.current?.classList.remove('panning');
+    }
+    if (lassoRef.current) {
+      // Tiny drag = click → clear selection (already cleared in down handler if not additive)
+      lassoRef.current = null;
+      setLasso(null);
     }
     if (dragRef.current) {
       // commit drag to history
@@ -593,33 +688,82 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
 
       try {
         if (n.type === 'process.ai') {
-          // Real AI: draft pytest for an upstream snippet via Flask /generate-ai
+          // Real AI: draft pytest for an upstream snippet via Flask.
+          // Use SSE /generate-ai-stream when 'stream' mode is enabled (default),
+          // otherwise fall back to /generate-ai (non-streaming, returns parsed result).
           const src = findUpstreamSnippet(n.id);
           if (src) {
-            const res = await Promise.race([
-              fetch('/generate-ai', {
-                method:'POST',
-                headers:{'Content-Type':'application/json'},
-                body: JSON.stringify({code: src}),
-              }),
-              new Promise((_, rej) => setTimeout(() => rej(new Error('AI timeout (60s)')), 60000)),
-            ]);
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.error) {
-              out = { msg:'AI call failed', errType:'AI error', errMsg: data.error || `HTTP ${res.status}` };
-              errored = true;
+            const useStream = (n.config?.stream !== false);
+            if (useStream) {
+              try {
+                const code = await new Promise((resolve, reject) => {
+                  const url = '/generate-ai-stream?code=' + encodeURIComponent(src);
+                  const es = new EventSource(url);
+                  let buf = '';
+                  let lastPaint = 0;
+                  const timer = setTimeout(() => { es.close(); reject(new Error('AI stream timeout (60s)')); }, 60000);
+                  es.onmessage = (ev) => {
+                    let payload = {};
+                    try { payload = JSON.parse(ev.data || '{}'); } catch {}
+                    if (payload.error) {
+                      clearTimeout(timer); es.close(); reject(new Error(payload.error)); return;
+                    }
+                    if (typeof payload.token === 'string') {
+                      buf += payload.token;
+                      // Throttle node-output paint to ~12fps to avoid React thrash.
+                      const now = Date.now();
+                      if (now - lastPaint > 80) {
+                        lastPaint = now;
+                        const partial = buf;
+                        setWorkflow(w => ({
+                          ...w,
+                          nodes: w.nodes.map(x => x.id === n.id
+                            ? { ...x, output: { msg: 'streaming…', code: partial, meta: { length: partial.length, streaming: true } } }
+                            : x),
+                        }));
+                      }
+                    }
+                  };
+                  es.addEventListener('done', () => { clearTimeout(timer); es.close(); resolve(buf); });
+                  es.onerror = () => { clearTimeout(timer); es.close(); reject(new Error('AI stream connection lost')); };
+                });
+                const trimmed = String(code).replace(/^```\w*\n?/, '').replace(/\n?```$/, '').trim();
+                const testCount = (trimmed.match(/^def test_/gm) || []).length;
+                out = {
+                  msg: `LLM completed · ${testCount || 'N/A'} tests · streamed`,
+                  code: trimmed,
+                  meta: { length: trimmed.length, streamed: true },
+                };
+              } catch (err) {
+                out = { msg:'AI call failed', errType:'AI error', errMsg: err.message || String(err) };
+                errored = true;
+              }
             } else {
-              const code = data.test_code || '';
-              out = {
-                msg: `LLM completed · ${data.tests_generated || 0} tests`,
-                code,
-                meta: {
-                  generator: data.generator_name || '',
-                  fns: data.functions_found || 0,
-                  cls: data.classes_found || 0,
-                  length: code.length,
-                },
-              };
+              const res = await Promise.race([
+                fetch('/generate-ai', {
+                  method:'POST',
+                  headers:{'Content-Type':'application/json'},
+                  body: JSON.stringify({code: src}),
+                }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('AI timeout (60s)')), 60000)),
+              ]);
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || data.error) {
+                out = { msg:'AI call failed', errType:'AI error', errMsg: data.error || `HTTP ${res.status}` };
+                errored = true;
+              } else {
+                const code = data.test_code || '';
+                out = {
+                  msg: `LLM completed · ${data.tests_generated || 0} tests`,
+                  code,
+                  meta: {
+                    generator: data.generator_name || '',
+                    fns: data.functions_found || 0,
+                    cls: data.classes_found || 0,
+                    length: code.length,
+                  },
+                };
+              }
             }
           } else {
             out = mockOutputFor(n);
@@ -729,66 +873,7 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
 
   const now = () => new Date().toLocaleTimeString('en-GB', { hour12:false });
 
-  // Parse Flask /run-tests response into Inspector-friendly shape.
-  function parseRunResult(data) {
-    const text = data.output || '';
-    const lines = text.split('\n');
-    const tests = [];
-    const errorMsgs = {};
-
-    // 1. Per-test verbose lines: "tests/foo.py::test_one PASSED [25%]"
-    for (const line of lines) {
-      const m = line.match(/^(\S+\.py)::(\S+)\s+(PASSED|FAILED|ERROR|SKIPPED)/);
-      if (m) {
-        const status = (m[3] === 'PASSED' || m[3] === 'SKIPPED') ? 'pass' : 'fail';
-        tests.push({ name: m[2], status, ms: 0 });
-      }
-    }
-
-    // 2. Short summary line: "FAILED tests/foo.py::test_x - msg"
-    for (const line of lines) {
-      const f = line.match(/^FAILED\s+\S+::(\S+)\s*-\s*(.+)$/);
-      if (f) errorMsgs[f[1]] = f[2];
-    }
-
-    // 3. FAILURES block: each "____ test_name ____" header followed by stack/asserts.
-    const failHeader = /^_+\s+(\S+?)\s+_+$/;
-    let i = 0;
-    while (i < lines.length) {
-      if (/^=+\s*FAILURES\s*=+/.test(lines[i])) {
-        i++;
-        while (i < lines.length && !/^=+\s*(short test summary|warnings|passed|failed|error)/i.test(lines[i])) {
-          const h = lines[i].match(failHeader);
-          if (h) {
-            const name = h[1];
-            const buf = [];
-            i++;
-            while (i < lines.length && !failHeader.test(lines[i]) && !/^=+/.test(lines[i])) {
-              buf.push(lines[i]);
-              i++;
-            }
-            const detail = buf.join('\n').trim().split('\n').slice(-6).join('\n').slice(0, 600);
-            if (detail && !errorMsgs[name]) errorMsgs[name] = detail;
-            continue;
-          }
-          i++;
-        }
-        continue;
-      }
-      i++;
-    }
-    tests.forEach(t => { if (errorMsgs[t.name]) t.msg = errorMsgs[t.name]; });
-
-    const summary = [...lines].reverse().find(l => /\b\d+\s+(passed|failed|error)/.test(l));
-    const summaryMsg = summary ? summary.replace(/=+/g,'').trim() : '';
-    return {
-      msg: summaryMsg || (data.returncode === 0 ? 'pytest completed' : `pytest exited ${data.returncode}`),
-      tests: tests.length
-        ? tests
-        : [{ name: 'pytest', status: data.returncode === 0 ? 'pass' : 'fail', ms: 0, msg: text.slice(-400) }],
-      meta: { returncode: String(data.returncode), coverage: data.coverage || '—' },
-    };
-  }
+  // parseRunResult lives in flow-parsers.js (also unit-tested) — top-level after concat.
 
   // ── Keyboard shortcuts ──────────────────────────────
   React.useEffect(() => {
@@ -973,6 +1058,7 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
           )}
           <button className="tb-btn icon-only" title="Undo (⌘Z)" onClick={undo} disabled={historyIdx===0}>{FlowIcon.Undo}</button>
           <button className="tb-btn icon-only" title="Redo (⌘⇧Z)" onClick={redo} disabled={historyIdx===historyRef.current.length-1}>{FlowIcon.Redo}</button>
+          <button className="tb-btn icon-only" title="Auto-layout nodes" onClick={autoLayout} disabled={!workflow.nodes.length}>⌗</button>
           <div className="tb-divider"/>
           <button className="tb-btn" onClick={()=>{ try{ localStorage.setItem(LS_FLOW, JSON.stringify({workflow, theme, view})); } catch{}; showToast('Workflow saved'); }}>{FlowIcon.Save} Save</button>
           <button className="tb-btn icon-only" title="Canvas tweaks (edges, snap, minimap)" onClick={() => setTweaksOpen(v => !v)}>{FlowIcon.Cog || '⚙'}</button>
@@ -1124,16 +1210,20 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
                         onClick={(e) => { e.stopPropagation(); setSelectedEdge(ed.id); setSelectedNode(null); }}
                         onContextMenu={(e) => openEdgeContextMenu(e, ed.id)}/>
                       <path className={cls.join(' ')} d={d}/>
-                      {runState.activeEdges.includes(ed.id) && (
-                        <circle className="edge-dot" r="4">
-                          <animateMotion dur="0.9s" repeatCount="indefinite" path={d}/>
+                      {runState.activeEdges.includes(ed.id) && [0, 0.45, 0.9].map((begin, i) => (
+                        <circle key={i} className="edge-dot" r={i === 1 ? 3.5 : 4}>
+                          <animateMotion dur="1.35s" repeatCount="indefinite" begin={`${begin}s`} path={d}/>
+                          <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="1.35s" repeatCount="indefinite" begin={`${begin}s`}/>
                         </circle>
-                      )}
+                      ))}
                     </g>
                   );
                 })}
                 {tempEdge && (
                   <path className="flow-edge-temp" d={bezierPath({x:tempEdge.ax,y:tempEdge.ay},{x:tempEdge.x,y:tempEdge.y})}/>
+                )}
+                {lasso && lasso.w > 2 && lasso.h > 2 && (
+                  <rect className="flow-lasso" x={lasso.x} y={lasso.y} width={lasso.w} height={lasso.h}/>
                 )}
               </svg>
 
@@ -1275,6 +1365,19 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
                     <span className="t">{l.t}</span>
                     <span className="node">{l.node}</span>
                     <span className="msg">{l.msg}</span>
+                    {l.nodeId && (
+                      <button
+                        type="button"
+                        className="flow-log-raw-btn"
+                        title="Show raw output"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const n = workflow.nodes.find(x => x.id === l.nodeId);
+                          if (n) setRawOutputModal({ node: n, line: l });
+                        }}>
+                        ⋯
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1392,6 +1495,40 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
           )}
         </div>
       )}
+
+      {rawOutputModal && (() => {
+        const { node, line } = rawOutputModal;
+        const out = node?.output || {};
+        const failedTest = out.tests?.find?.(t => t.status === 'fail');
+        const raw =
+          out.code
+          || (out.tests ? out.tests.map(t => `${t.status === 'pass' ? '✓' : '✗'} ${t.name}${t.msg ? '\n  ' + t.msg : ''}${t.ms ? '  (' + t.ms + 'ms)' : ''}`).join('\n') : '')
+          || out.errMsg
+          || failedTest?.msg
+          || out.msg
+          || '(no captured output)';
+        return (
+          <div onClick={() => setRawOutputModal(null)}
+            style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.5)',zIndex:200,display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+            <div onClick={e => e.stopPropagation()}
+              style={{background:'var(--card)',border:'1px solid var(--border)',borderRadius:14,boxShadow:'0 30px 80px var(--shadow-strong)',width:'min(820px, 100%)',maxHeight:'80vh',display:'flex',flexDirection:'column'}}>
+              <div style={{display:'flex',alignItems:'center',gap:10,padding:'14px 18px',borderBottom:'1px solid var(--border-inner)'}}>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:11,fontWeight:700,letterSpacing:'.12em',textTransform:'uppercase',color:'var(--text-faint)',marginBottom:3}}>Raw output</div>
+                  <div style={{fontSize:14,fontWeight:600,color:'var(--text)'}}>{node?.name || 'Step'}</div>
+                  <div style={{fontSize:11.5,color:'var(--text-muted)',fontFamily:'JetBrains Mono,monospace'}}>{line?.t} · {line?.status}{line?.msg ? ' · ' + line.msg : ''}</div>
+                </div>
+                <button type="button"
+                  onClick={() => { try { navigator.clipboard.writeText(raw); showToast('Copied'); } catch {} }}
+                  style={{padding:'5px 10px',borderRadius:6,border:'1px solid var(--border-inner)',background:'var(--card)',color:'var(--text-muted)',cursor:'pointer',fontSize:12,fontFamily:'inherit'}}>Copy</button>
+                <button type="button" onClick={() => setRawOutputModal(null)}
+                  style={{padding:'5px 10px',borderRadius:6,border:'none',background:'transparent',color:'var(--text-muted)',cursor:'pointer',fontSize:18,fontFamily:'inherit'}}>✕</button>
+              </div>
+              <pre style={{margin:0,padding:'14px 18px',overflow:'auto',flex:1,background:'var(--code-bg)',color:'var(--code-text, var(--text))',fontFamily:'JetBrains Mono,monospace',fontSize:12.5,lineHeight:1.6,whiteSpace:'pre-wrap',wordBreak:'break-word'}}>{raw}</pre>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

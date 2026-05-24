@@ -5,10 +5,14 @@
   "type": "module",
   "scripts": {
     "build:ui": "node static/ui/build.mjs",
+    "build:ui:prod": "node static/ui/build.mjs --minify",
     "watch:ui": "node static/ui/build.mjs --watch",
-    "check:ui": "node static/ui/build.mjs --check"
+    "check:ui": "node static/ui/build.mjs --check",
+    "test:ui": "vitest run --root tests/spa",
+    "test:ui:watch": "vitest --root tests/spa"
   },
   "devDependencies": {
-    "esbuild": "^0.24.0"
+    "esbuild": "^0.24.0",
+    "vitest": "^2.1.9"
   }
 }
