@@ -2,7 +2,6 @@ import io
 import json
 import sys
 from contextlib import redirect_stdout, redirect_stderr
-from pathlib import Path
 
 import src.cli as cli_module
 

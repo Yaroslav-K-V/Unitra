@@ -12,7 +12,7 @@ import logging
 import os
 import threading
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from flask import Blueprint, current_app, jsonify, request
 

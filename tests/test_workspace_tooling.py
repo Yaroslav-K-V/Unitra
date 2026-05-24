@@ -12,7 +12,6 @@ from src.application.workspace_models import (
     TestTarget,
     USER_BLOCK_BEGIN,
     USER_BLOCK_END,
-    WorkspaceConfig,
 )
 from src.application.guided_services import GuidedAgentService
 from src.application.workspace_services import (

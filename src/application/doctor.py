@@ -168,7 +168,7 @@ class DoctorService:
         ]
         ping_status = "warn" if provider != "ollama" else "fail"
         try:
-            response = urllib_request.urlopen(self._models_url(base_url), timeout=2)
+            response = urllib_request.urlopen(self._models_url(base_url), timeout=2)  # nosec B310 — user-configured AI backend URL, response capped at 256 bytes
             body = response.read(256).decode("utf-8", errors="replace")
             detail = f"Ollama OpenAI endpoint responded at {base_url} for model {model}."
             if body:

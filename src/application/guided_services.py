@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Callable, Dict, Iterable, List, Optional
+from typing import List, Optional
 
 from src.application.exceptions import ValidationError
 from src.application.workspace_models import GuidedRun, GuidedStep, TestTarget, TimelineEvent

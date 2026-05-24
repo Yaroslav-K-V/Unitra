@@ -1,6 +1,5 @@
 import argparse
 import json
-import os
 import time
 import sys
 from typing import List, Optional

@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 if sys.platform.startswith("linux"):
     try:
-        import gi
+        import gi  # noqa: F401
     except ImportError:
         log.info("Installing required GTK packages for Linux...")
         subprocess.run(
@@ -101,7 +101,7 @@ if __name__ == "__main__":
         window.events.loaded -= on_loading_shown
         while True:
             try:
-                urllib.request.urlopen(f"http://127.0.0.1:{config.flask_port}/health")
+                urllib.request.urlopen(f"http://127.0.0.1:{config.flask_port}/health")  # nosec B310 — loopback only
                 break
             except Exception:
                 time.sleep(0.1)

@@ -1,4 +1,3 @@
-import pytest
 from src.parser import FunctionInfo, ClassInfo
 from src.generator import (
     _assert_for,

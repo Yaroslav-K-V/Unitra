@@ -1,5 +1,5 @@
 import pytest
-from src.parser import parse_functions, parse_classes, FunctionInfo
+from src.parser import parse_functions, parse_classes
 
 
 # ── parse_functions ───────────────────────────────────────────────────────────

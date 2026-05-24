@@ -73,7 +73,7 @@ def build_source_binding_preamble(
     absolute_test = os.path.abspath(test_path)
     absolute_root = os.path.abspath(workspace_root)
     relative_source = os.path.relpath(absolute_source, os.path.dirname(absolute_test))
-    digest = hashlib.sha1(absolute_source.encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha1(absolute_source.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
     stem = re.sub(r"\W+", "_", os.path.splitext(os.path.basename(absolute_source))[0]).strip("_") or "module"
     module_name = f"unitra_source_{stem}_{digest}"
 
@@ -528,7 +528,7 @@ class AgentOrchestrator:
             "test_root": workspace.test_root,
             "source_path": os.path.abspath(source_path),
             "test_path": os.path.abspath(test_path),
-            "source_hash": hashlib.sha1(source_code.encode("utf-8")).hexdigest(),
+            "source_hash": hashlib.sha1(source_code.encode("utf-8"), usedforsecurity=False).hexdigest(),
             "profile": profile.name,
             "model": profile.model,
             "roles": profile.roles_enabled,
@@ -537,7 +537,7 @@ class AgentOrchestrator:
             "custom_generators": workspace.custom_generators,
             "use_ai_generation": use_ai_generation,
         }
-        return hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+        return hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8"), usedforsecurity=False).hexdigest()
 
     def _load_cached_artifact(self, cache_key: str) -> Optional[dict]:
         if self._generation_cache is None:

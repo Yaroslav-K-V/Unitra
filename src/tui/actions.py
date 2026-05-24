@@ -1,10 +1,9 @@
 import os
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Callable, List, Optional
 
 from src.application.ai_policy import AiPolicy
 from src.application.models import RunTestsRequest
-from src.application.workspace_models import TestTarget
 from src.config import load_config
 from src.container import build_container, get_container
 from src.serializers import (

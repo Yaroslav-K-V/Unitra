@@ -1,6 +1,4 @@
 import json
-import os
-import tempfile
 import pytest
 
 import src.recent as recent_module
@@ -43,8 +41,10 @@ def test_add_recent_deduplicates(tmp_path):
 
 
 def test_add_recent_most_recent_first(tmp_path):
-    a = tmp_path / "a.py"; a.write_text("")
-    b = tmp_path / "b.py"; b.write_text("")
+    a = tmp_path / "a.py"
+    a.write_text("")
+    b = tmp_path / "b.py"
+    b.write_text("")
     add_recent(str(a))
     add_recent(str(b))
     items = get_recent()
@@ -63,8 +63,10 @@ def test_add_recent_respects_max(tmp_path):
 
 
 def test_add_recent_moves_duplicate_to_front(tmp_path):
-    a = tmp_path / "a.py"; a.write_text("")
-    b = tmp_path / "b.py"; b.write_text("")
+    a = tmp_path / "a.py"
+    a.write_text("")
+    b = tmp_path / "b.py"
+    b.write_text("")
     add_recent(str(a))
     add_recent(str(b))
     add_recent(str(a))  # re-add a → should be first now
