@@ -1,2 +1,3 @@
-from .parser import parse_file, parse_function
-from .generator import generate_tests
+# src package — public API is imported directly from submodules:
+#   from src.parser import parse_functions, parse_classes
+#   from src.generator import generate_tests

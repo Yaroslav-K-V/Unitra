@@ -54,5 +54,5 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
-      - name: Verify SPA bundle compiles
-        run: npm run check:ui
+      - name: Build SPA bundle (verify it compiles)
+        run: npm run build:ui
