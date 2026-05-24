@@ -53,11 +53,7 @@ class DesktopTaskManager:
 
     def list_active(self) -> list[dict]:
         with self._lock:
-            return [
-                asdict(task)
-                for task in self._tasks.values()
-                if task.status in {"queued", "running"}
-            ]
+            return [asdict(task) for task in self._tasks.values() if task.status in {"queued", "running"}]
 
     def _run(self, task_id: str, worker: Callable[[Callable[[dict], None]], dict]) -> None:
         self._update(task_id, status="running", progress=5, stage="start", message="Starting task.")

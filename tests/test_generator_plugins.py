@@ -16,12 +16,7 @@ class StubLoader:
 
 
 def test_registry_selects_pydantic_plugin():
-    source_code = (
-        "from pydantic import BaseModel\n\n"
-        "class User(BaseModel):\n"
-        "    id: int\n"
-        "    name: str\n"
-    )
+    source_code = "from pydantic import BaseModel\n\nclass User(BaseModel):\n    id: int\n    name: str\n"
 
     result = GenerationService(source_loader=StubLoader(source_code)).generate_from_code(source_code)
 

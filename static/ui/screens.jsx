@@ -339,10 +339,44 @@ function AIPulse({ provider, model }) {
 // ── ACTIVITY (was: Dashboard) ──────────────────────────────
 // Read-only observability across one or all flows.
 
+// Suggested model presets shown in the Settings model picker datalist.
+// Curated, current as of 2026-Q2.  These are *suggestions* — the input is a
+// free-text field so users can pick anything the provider supports.
 const PROVIDERS = {
-  OpenAI: ['gpt-4o-mini','gpt-4o','gpt-3.5-turbo'],
-  Ollama: ['codellama','llama3','mistral','deepseek-coder'],
-  OpenRouter: ['anthropic/claude-3-haiku','meta-llama/llama-3-8b-instruct','openai/gpt-4o-mini'],
+  // OpenAI: GPT-5.4 family is current flagship; o-series are reasoning models.
+  // gpt-4o / o1 generations are retired.
+  OpenAI: [
+    'gpt-5.4',
+    'gpt-5.4-mini',
+    'gpt-5.4-nano',
+    'o4',
+    'o4-mini',
+  ],
+  // Ollama: focus on what's actually good locally for code + test generation.
+  // Llama 3.1 / codellama are dated — dropped.
+  Ollama: [
+    'llama3.3',
+    'qwen3-coder',
+    'qwen2.5-coder',
+    'deepseek-r1',
+    'deepseek-v3',
+    'codestral',
+    'gemma3',
+    'phi4',
+  ],
+  // OpenRouter: cross-provider gateway.  Pick the current flagships + one cheap
+  // tier per family so users can compare without paying flagship prices.
+  OpenRouter: [
+    'anthropic/claude-opus-4.5',
+    'anthropic/claude-sonnet-4.5',
+    'anthropic/claude-haiku-4.5',
+    'openai/gpt-5.4',
+    'openai/gpt-5.4-mini',
+    'google/gemini-2.5-pro',
+    'google/gemini-2.5-flash',
+    'meta-llama/llama-3.3-70b-instruct',
+    'mistralai/codestral',
+  ],
 };
 
 const HISTORY_DATA = [
@@ -395,7 +429,7 @@ function Activity({ useAI, resultVariant, toast, onOpenFlow }) {
   const [tab, setTab] = React.useState('overview');
   const [selectedRun, setSelectedRun] = React.useState(null);
   const [provider] = React.useState('OpenAI');
-  const [model] = React.useState('gpt-4o-mini');
+  const [model] = React.useState('gpt-5.4-mini');
 
   const filteredHistory = React.useMemo(() => {
     if (scope === 'all') return HISTORY_COMBINED;
@@ -969,8 +1003,8 @@ function Info({ onScreen }) {
 // ── SETTINGS ──────────────────────────────────────────────
 const LS_AI_DEFAULTS = 'unitra-ai-defaults';
 function readAIDefaults() {
-  try { return JSON.parse(localStorage.getItem(LS_AI_DEFAULTS) || 'null') || { provider:'OpenAI', model:'gpt-4o-mini', budget:32000 }; }
-  catch { return { provider:'OpenAI', model:'gpt-4o-mini', budget:32000 }; }
+  try { return JSON.parse(localStorage.getItem(LS_AI_DEFAULTS) || 'null') || { provider:'OpenAI', model:'gpt-5.4-mini', budget:32000 }; }
+  catch { return { provider:'OpenAI', model:'gpt-5.4-mini', budget:32000 }; }
 }
 const PROVIDER_TO_BACKEND = { OpenAI: 'openai', Ollama: 'ollama', OpenRouter: 'openrouter' };
 const PROVIDER_FROM_BACKEND = { openai: 'OpenAI', ollama: 'Ollama', openrouter: 'OpenRouter' };
@@ -993,17 +1027,54 @@ const DENSITIES = [
   { v: 'spacious',    l: 'Spacious' },
 ];
 
-function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, density, onDensity, toast }) {
+function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, density, onDensity, toast, debug, onToggleDebug }) {
   const saved = React.useMemo(readAIDefaults, []);
   const [provider, setProvider] = React.useState(saved.provider);
   const [model, setModel] = React.useState(saved.model);
   const [apiKey, setApiKey] = React.useState('');
   const [apiKeySet, setApiKeySet] = React.useState(false);
+  const [baseUrl, setBaseUrl] = React.useState('');           // per-provider endpoint override
   const [genPolicy, setGenPolicy] = React.useState('on');
   const [repairPolicy, setRepairPolicy] = React.useState('auto');
   const [explainPolicy, setExplainPolicy] = React.useState('off');
   const [saving, setSaving] = React.useState(false);
   const [testState, setTestState] = React.useState(null); // {status:'ok'|'err'|'busy', ms, msg}
+
+  // Provider-specific defaults & UX copy.  Single source of truth for what the
+  // user sees per provider — avoids ternary spaghetti in the JSX.
+  const PROVIDER_META = {
+    OpenAI: {
+      label:        'OpenAI',
+      defaultBaseUrl: '',                            // langchain default
+      baseUrlPlaceholder: 'https://api.openai.com/v1   (optional)',
+      needsApiKey:  true,
+      apiKeyLabel:  'API key',
+      apiKeyPlaceholder: 'sk-…',
+      apiKeyHint:   'Required. Stored in .env as OPENAI_API_KEY.',
+      baseUrlHint:  'Leave blank for the official endpoint. Override for Azure / proxies.',
+    },
+    OpenRouter: {
+      label:        'OpenRouter',
+      defaultBaseUrl: 'https://openrouter.ai/api/v1',
+      baseUrlPlaceholder: 'https://openrouter.ai/api/v1',
+      needsApiKey:  true,
+      apiKeyLabel:  'API key',
+      apiKeyPlaceholder: 'sk-or-…',
+      apiKeyHint:   'Required. Stored in .env as OPENROUTER_API_KEY.',
+      baseUrlHint:  'Defaults to openrouter.ai. Override only for self-hosted gateways.',
+    },
+    Ollama: {
+      label:        'Ollama',
+      defaultBaseUrl: 'http://localhost:11434/v1/',
+      baseUrlPlaceholder: 'http://localhost:11434/v1/',
+      needsApiKey:  false,
+      apiKeyLabel:  'API key (optional)',
+      apiKeyPlaceholder: 'usually empty for local Ollama',
+      apiKeyHint:   'Local Ollama runs without a key. Set one only if you proxy through an auth layer.',
+      baseUrlHint:  'Where Ollama is listening. Change for remote / containerised setups.',
+    },
+  };
+  const meta = PROVIDER_META[provider] || PROVIDER_META.Ollama;
 
   const testConnection = async () => {
     setTestState({ status: 'busy' });
@@ -1018,9 +1089,14 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout (30s)')), 30000)),
       ]);
       const ms = Math.round(performance.now() - t0);
+      if (!res.ok) {
+        const err = await parseApiError(res);
+        setTestState({ status: 'err', ms, msg: formatApiError(err, { debug }), code: err.code });
+        return;
+      }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) {
-        setTestState({ status: 'err', ms, msg: data.error || `HTTP ${res.status}` });
+      if (data.error) {
+        setTestState({ status: 'err', ms, msg: formatApiError(data, { debug }), code: data.code });
       } else {
         const n = data.tests_generated || 0;
         setTestState({ status: 'ok', ms, msg: `${n} test${n === 1 ? '' : 's'} generated` });
@@ -1051,6 +1127,13 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
           || (p === 'OpenRouter' && data.openrouter_api_key_set)
           || (p === 'Ollama' && data.ollama_api_key_set);
         setApiKeySet(!!keySet);
+        // Only pre-fill base_url if backend returned an explicit override
+        // (i.e. not the provider's default).  Leaves the field empty so the
+        // placeholder shows the default — the user can choose to override.
+        const m = PROVIDER_META[p];
+        if (data.base_url && m && data.base_url !== m.defaultBaseUrl) {
+          setBaseUrl(data.base_url);
+        }
       } catch {}
     })();
     return () => { cancelled = true; };
@@ -1065,6 +1148,8 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
     if (!hydratedRef.current) return; // don't blow away hydrated model on first paint
     setModel(PROVIDERS[provider]?.[0] || '');
     setApiKey('');
+    setBaseUrl('');  // reset per-provider override; each provider has its own key in .env
+    setTestState(null);
   }, [provider]);
 
   const handleSave = async (e) => {
@@ -1075,6 +1160,7 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
         provider: PROVIDER_TO_BACKEND[provider] || provider.toLowerCase(),
         model,
         show_hints: hints,
+        debug: !!debug,
         ai_policy: {
           ai_generation: GEN_TO_BACKEND[genPolicy] || 'off',
           ai_repair:     REPAIR_TO_BACKEND[repairPolicy] || 'off',
@@ -1082,14 +1168,22 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
         },
       };
       if (apiKey) body.api_key = apiKey;
+      // Only send base_url when the user has typed something — empty string
+      // would clear any saved override.
+      if (baseUrl.trim()) body.base_url = baseUrl.trim();
       const res = await fetch('/api/desktop/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (!res.ok) {
+        const err = await parseApiError(res);
+        toast(formatApiError(err, { debug }));
+        return;
+      }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) {
-        toast(data.error || `Save failed (${res.status})`);
+      if (data.error) {
+        toast(formatApiError(data, { debug }));
       } else {
         setApiKey('');
         const keySet = (provider === 'OpenAI' && data.openai_api_key_set)
@@ -1121,27 +1215,59 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               <select className="settings-select" value={provider} onChange={e=>setProvider(e.target.value)}>
                 {Object.keys(PROVIDERS).map(p=><option key={p}>{p}</option>)}
               </select>
-              {hints && <span className="settings-hint">{provider==='Ollama'?'Ollama runs locally — no API key needed.':provider==='OpenRouter'?'OpenRouter routes to many models via a single key.':'API key required. Stored in .env.'}</span>}
+              {hints && <span className="settings-hint">{
+                provider === 'Ollama'
+                  ? 'Local model server. No API key needed; configure the base URL below.'
+                  : provider === 'OpenRouter'
+                    ? 'Multi-model gateway. One API key gives access to OpenAI / Anthropic / Llama / Mistral / …'
+                    : 'Remote OpenAI API. Requires an API key; supports Azure via base URL override.'
+              }</span>}
             </div>
+
             <div className="settings-group">
               <label className="section-label">Model</label>
               <input className="settings-input" value={model} onChange={e=>setModel(e.target.value)} list="settings-model-list"/>
               <datalist id="settings-model-list">{PROVIDERS[provider]?.map(m=><option key={m} value={m}/>)}</datalist>
-              {hints && <span className="settings-hint">Suggestions update with the selected provider.</span>}
+              {hints && <span className="settings-hint">Pick from suggestions or type a model name the provider supports.</span>}
             </div>
-            {provider!=='Ollama' ? (
-              <div className="settings-group">
-                <label className="section-label">API key {apiKeySet && <span style={{color:'var(--text-muted)',fontWeight:400,fontSize:11}}>(set — leave blank to keep)</span>}</label>
-                <input className="settings-input" type="password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={apiKeySet ? '••••••••••••' : (provider==='OpenAI'?'sk-…':'or-…')}/>
-                {hints && <span className="settings-hint">Stored locally in .env — never synced.</span>}
-              </div>
-            ) : (
-              <div className="settings-group">
-                <label className="section-label">Ollama base URL</label>
-                <input className="settings-input" type="text" defaultValue="http://localhost:11434"/>
-                {hints && <span className="settings-hint">Default Ollama port. Change if you've customized it.</span>}
-              </div>
-            )}
+
+            {/* API key field — always rendered; label/hint adapt per provider */}
+            <div className="settings-group">
+              <label className="section-label">
+                {meta.apiKeyLabel}
+                {apiKeySet && <span style={{color:'var(--text-muted)',fontWeight:400,fontSize:11,marginLeft:6}}>(set — leave blank to keep)</span>}
+                {meta.needsApiKey && !apiKeySet && !apiKey && <span style={{color:'var(--accent)',fontWeight:600,fontSize:11,marginLeft:6}}>required</span>}
+              </label>
+              <input
+                className="settings-input"
+                type="password"
+                value={apiKey}
+                onChange={e=>setApiKey(e.target.value)}
+                placeholder={apiKeySet ? '••••••••••••' : meta.apiKeyPlaceholder}
+                autoComplete="off"
+              />
+              {hints && <span className="settings-hint">{meta.apiKeyHint}</span>}
+            </div>
+
+            {/* Base URL field — always rendered, defaults shown via placeholder */}
+            <div className="settings-group">
+              <label className="section-label">
+                Base URL
+                <span style={{color:'var(--text-muted)',fontWeight:400,fontSize:11,marginLeft:6}}>
+                  {meta.defaultBaseUrl ? `(default: ${meta.defaultBaseUrl})` : '(default: provider built-in)'}
+                </span>
+              </label>
+              <input
+                className="settings-input"
+                type="text"
+                value={baseUrl}
+                onChange={e=>setBaseUrl(e.target.value)}
+                placeholder={meta.baseUrlPlaceholder}
+                spellCheck={false}
+                autoCapitalize="none"
+              />
+              {hints && <span className="settings-hint">{meta.baseUrlHint}</span>}
+            </div>
             <div className="settings-group">
               <label className="section-label">AI behavior</label>
               {[
@@ -1175,6 +1301,14 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               </label>
             </div>
             <div className="settings-group">
+              <label className="section-label">Debug mode</label>
+              <label style={{display:'flex',gap:10,alignItems:'center',fontSize:13.5,color:'var(--text-muted)'}}>
+                <input type="checkbox" checked={!!debug} onChange={onToggleDebug} style={{accentColor:'var(--accent)'}}/>
+                Show full tracebacks + raw AI prompts/responses on errors
+              </label>
+              {hints && <span className="settings-hint">When on, error toasts expose technical details for faster diagnosis.</span>}
+            </div>
+            <div className="settings-group">
               <label className="section-label">Accent color</label>
               <div style={{display:'flex',gap:8,marginTop:6,flexWrap:'wrap'}}>
                 {ACCENTS.map(a => (
@@ -1204,7 +1338,7 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               <button type="button" className="btn-secondary" disabled={testState?.status === 'busy'} onClick={testConnection}>
                 {testState?.status === 'busy' ? 'Testing…' : 'Test connection'}
               </button>
-              <button type="button" className="btn-ghost" onClick={()=>{setProvider('OpenAI');setModel('gpt-4o-mini');setApiKey('');toast('Reset (not yet saved)');}}>Reset to defaults</button>
+              <button type="button" className="btn-ghost" onClick={()=>{setProvider('OpenAI');setModel('gpt-5.4-mini');setApiKey('');toast('Reset (not yet saved)');}}>Reset to defaults</button>
               {testState && testState.status !== 'busy' && (
                 <span style={{
                   display:'inline-flex',alignItems:'center',gap:6,padding:'6px 12px',borderRadius:999,

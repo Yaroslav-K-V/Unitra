@@ -6,6 +6,7 @@ from agent import run_agent, run_repair_agent, stream_agent
 try:
     from dotenv import load_dotenv
 except ImportError:  # pragma: no cover - dotenv is optional in constrained test envs.
+
     def load_dotenv(*args, **kwargs):
         return False
 
@@ -102,11 +103,13 @@ class AgentAiRunner:
         try:
             payload = json.loads(cleaned)
         except json.JSONDecodeError:
-            return [{
-                "action": "needs_human_decision",
-                "reason": "AI repair response was not valid JSON.",
-                "details": cleaned[:1000],
-            }]
+            return [
+                {
+                    "action": "needs_human_decision",
+                    "reason": "AI repair response was not valid JSON.",
+                    "details": cleaned[:1000],
+                }
+            ]
         if isinstance(payload, list):
             return payload
         if isinstance(payload, dict):

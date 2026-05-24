@@ -21,4 +21,3 @@ def test_session_hints_reflect_failures_and_profile():
 
     assert any("Tests failed" == hint.title for hint in hints)
     assert any("budget" in hint.body for hint in hints)
-

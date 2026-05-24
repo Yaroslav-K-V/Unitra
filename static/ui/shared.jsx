@@ -191,6 +191,35 @@ function useToast() {
   return [node, show];
 }
 
+// ── Structured-error helpers ─────────────────────────────────
+//
+// Backend routes return error payloads in the shape:
+//   { error: "...", action: "...", code: "...", details?: {...} }
+// (set in routes/_errors.py).  These helpers parse + format that shape so
+// every caller doesn't have to reinvent it.
+
+async function parseApiError(response) {
+  let data = null;
+  try { data = await response.json(); } catch { /* not JSON */ }
+  if (!data) return { error: `Request failed (${response.status})`, action: '', code: 'INTERNAL' };
+  return {
+    error:   data.error || `Request failed (${response.status})`,
+    action:  data.action || '',
+    code:    data.code || 'INTERNAL',
+    details: data.details || null,
+  };
+}
+
+function formatApiError(err, { debug = false } = {}) {
+  // Concise toast string: "Message — Action hint"
+  let out = err.error || 'Something went wrong';
+  if (err.action) out += `  ·  ${err.action}`;
+  if (debug && err.details?.traceback) {
+    out += `\n[${err.code}]\n${err.details.traceback.slice(0, 400)}`;
+  }
+  return out;
+}
+
 // ── Mock unitra service ────────────────────────────────────
 const Unitra = {
   generateDraft({ source, useAI }) {

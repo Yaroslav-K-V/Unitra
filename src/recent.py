@@ -14,7 +14,4 @@ def add_recent(path: str):
 
 
 def get_recent() -> list:
-    return [
-        {"path": item.path, "type": item.type}
-        for item in _repository().list_items()
-    ]
+    return [{"path": item.path, "type": item.type} for item in _repository().list_items()]

@@ -74,7 +74,9 @@ def desktop_start_task():
     root = body.get("root", ".")
     kind = body.get("kind", "generate")
     log.info("desktop task start: kind=%s root=%r scope=%s", kind, root, body.get("scope", "repo"))
-    task_id = _TASKS.start(kind=kind, label=_task_label(kind), worker=lambda progress: _run_desktop_task(body, progress))
+    task_id = _TASKS.start(
+        kind=kind, label=_task_label(kind), worker=lambda progress: _run_desktop_task(body, progress)
+    )
     log.info("desktop task queued: task_id=%s", task_id)
     return jsonify({"task_id": task_id})
 
@@ -94,36 +96,43 @@ def desktop_settings():
 
 @desktop_bp.route("/api/desktop/settings", methods=["POST"])
 def desktop_settings_save():
-    body = request.get_json()
-    log.info("desktop settings save: provider=%s model=%s", body.get("provider", ""), body.get("model", ""))
-    try:
-        result = get_container().settings.save_settings(
-            SaveSettingsRequest(
-                provider=body.get("provider", ""),
-                api_key=body.get("api_key", ""),
-                model=body.get("model", ""),
-                show_hints=body.get("show_hints"),
-                ai_policy=AiPolicy.from_dict(body.get("ai_policy", {})) if "ai_policy" in body else None,
-            )
-        )
-    except ValidationError as exc:
-        log.warning("desktop settings save: validation error — %s", exc)
-        return jsonify({"error": str(exc)}), 400
-    reset_container()
-    log.info("desktop settings save: OK provider=%s", result.provider)
-    return jsonify(
-        {
-            "ok": result.saved,
-            "provider": result.provider,
-            "model": result.model,
-            "api_key_set": result.api_key_set,
-            "openai_api_key_set": result.openai_api_key_set,
-            "openrouter_api_key_set": result.openrouter_api_key_set,
-            "ollama_api_key_set": result.ollama_api_key_set,
-            "show_hints": result.show_hints,
-            "ai_policy": result.ai_policy.to_dict(),
-        }
+    from routes._errors import set_debug_mode
+    from routes._observability import log_event
+
+    body = request.get_json() or {}
+    log_event(
+        "desktop_settings_save_request",
+        provider=body.get("provider", ""),
+        model=body.get("model", ""),
+        has_api_key=bool(body.get("api_key")),
+        base_url=body.get("base_url", ""),
+        debug=body.get("debug"),
     )
+    # ValidationError (incl. missing-credential) → structured 400 via app-level handler.
+    result = get_container().settings.save_settings(
+        SaveSettingsRequest(
+            provider=body.get("provider", ""),
+            api_key=body.get("api_key", ""),
+            model=body.get("model", ""),
+            # body.get returns None if key missing → repo leaves URL alone;
+            # explicit "" → repo clears the override.
+            base_url=body.get("base_url") if "base_url" in body else None,
+            show_hints=body.get("show_hints"),
+            debug=body.get("debug"),
+            ai_policy=AiPolicy.from_dict(body.get("ai_policy", {})) if "ai_policy" in body else None,
+        )
+    )
+    reset_container()
+    if body.get("debug") is not None:
+        set_debug_mode(bool(body.get("debug")))
+    log_event(
+        "desktop_settings_save_ok",
+        provider=result.provider,
+        model=result.model,
+        base_url=result.base_url,
+        debug=result.debug,
+    )
+    return jsonify(_serialize_settings(result, saved=True))
 
 
 @desktop_bp.route("/api/desktop/open", methods=["POST"])
@@ -134,24 +143,38 @@ def desktop_open():
     path that isn't a system root. macOS uses `open`, Windows uses `os.startfile`,
     Linux uses `xdg-open`.
     """
+    from routes._errors import error_response  # local import — avoids cycle on app boot
+
     body = request.get_json() or {}
     raw = (body.get("path") or "").strip()
     if not raw:
-        return jsonify({"error": "path is required"}), 400
+        return error_response("VALIDATION", message="A path is required.", action="Pass a non-empty 'path' field.")
     try:
         resolved = os.path.realpath(raw)
     except (OSError, ValueError) as exc:
-        return jsonify({"error": f"invalid path: {exc}"}), 400
+        return error_response("PATH_NOT_FOUND", details={"raw_path": raw}, exc=exc)
     if not os.path.exists(resolved):
-        return jsonify({"error": f"path does not exist: {resolved}"}), 400
+        return error_response("PATH_NOT_FOUND", details={"resolved": resolved})
     # Conservative system-path denylist — same idea as routes/runner.py:_safe_workdir.
-    forbidden = ("/etc", "/bin", "/sbin", "/boot", "/proc", "/sys", "/dev",
-                 "/private/etc", "/private/sbin", "/System", "/usr/bin", "/usr/sbin",
-                 "C:\\Windows\\System32")
+    forbidden = (
+        "/etc",
+        "/bin",
+        "/sbin",
+        "/boot",
+        "/proc",
+        "/sys",
+        "/dev",
+        "/private/etc",
+        "/private/sbin",
+        "/System",
+        "/usr/bin",
+        "/usr/sbin",
+        "C:\\Windows\\System32",
+    )
     norm = resolved.rstrip(os.sep)
     for bad in forbidden:
         if norm == bad or norm.startswith(bad + os.sep):
-            return jsonify({"error": f"path is in a protected system location: {bad}"}), 400
+            return error_response("PATH_FORBIDDEN", details={"resolved": resolved, "matched_prefix": bad})
 
     try:
         if sys.platform == "darwin":
@@ -162,7 +185,13 @@ def desktop_open():
             subprocess.Popen(["xdg-open", resolved])
     except OSError as exc:
         log.warning("desktop open failed: %s", exc)
-        return jsonify({"error": f"failed to launch viewer: {exc}"}), 500
+        return error_response(
+            "INTERNAL",
+            status=500,
+            message="Failed to launch the file viewer.",
+            action="Verify the OS launcher (open / xdg-open) is available.",
+            exc=exc,
+        )
     log.info("desktop open: %r", resolved)
     return jsonify({"ok": True, "path": resolved})
 
@@ -240,18 +269,25 @@ def _target_value(target: TestTarget) -> str:
     return ""
 
 
-def _load_settings_payload() -> dict:
-    settings = get_container().settings.load_settings()
+def _serialize_settings(settings, saved: bool) -> dict:
     return {
+        "ok": saved,
         "provider": settings.provider,
         "model": settings.model,
         "api_key_set": settings.api_key_set,
         "openai_api_key_set": settings.openai_api_key_set,
         "openrouter_api_key_set": settings.openrouter_api_key_set,
         "ollama_api_key_set": settings.ollama_api_key_set,
+        "base_url": settings.base_url,
         "show_hints": settings.show_hints,
+        "debug": settings.debug,
         "ai_policy": settings.ai_policy.to_dict(),
     }
+
+
+def _load_settings_payload() -> dict:
+    settings = get_container().settings.load_settings()
+    return _serialize_settings(settings, saved=False)
 
 
 def _desktop_metrics(overview: dict, runs: list[dict]) -> dict:

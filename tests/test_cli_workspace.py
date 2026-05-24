@@ -28,7 +28,11 @@ class StubWorkspaceContainer:
 
         def list_jobs(self):
             return [
-                type("Job", (), {"__dict__": {"name": "generate-tests", "mode": "generate-tests", "target_scope": "repo"}})(),
+                type(
+                    "Job",
+                    (),
+                    {"__dict__": {"name": "generate-tests", "mode": "generate-tests", "target_scope": "repo"}},
+                )(),
             ]
 
         def get_job(self, name):
@@ -254,19 +258,21 @@ def test_cli_workspace_ai_policy_show_and_set(monkeypatch):
 
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main([
-            "--json",
-            "workspace",
-            "ai-policy",
-            "set",
-            "--root",
-            "/tmp/repo",
-            "--no-inherit",
-            "--ai-generation",
-            "ask",
-            "--ai-repair",
-            "auto",
-        ])
+        exit_code = cli_module.main(
+            [
+                "--json",
+                "workspace",
+                "ai-policy",
+                "set",
+                "--root",
+                "/tmp/repo",
+                "--no-inherit",
+                "--ai-generation",
+                "ask",
+                "--ai-repair",
+                "auto",
+            ]
+        )
     assert exit_code == 0
     payload = json.loads(stdout.getvalue())
     assert payload["result"]["workspace_ai_policy"]["inherit"] is False
@@ -306,15 +312,17 @@ def test_cli_test_fix_failures_passes_ai_repair_flag(monkeypatch):
 
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main([
-            "--json",
-            "test",
-            "fix-failures",
-            "--root",
-            "/tmp/repo",
-            "--repo",
-            "--use-ai-repair",
-        ])
+        exit_code = cli_module.main(
+            [
+                "--json",
+                "test",
+                "fix-failures",
+                "--root",
+                "/tmp/repo",
+                "--repo",
+                "--use-ai-repair",
+            ]
+        )
 
     assert exit_code == 0
     assert seen["use_ai_repair"] is True
@@ -342,30 +350,34 @@ def test_cli_workspace_generator_commands(monkeypatch):
 
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main([
-            "--json",
-            "workspace",
-            "generator",
-            "register",
-            "tests.custom_generator_plugin:CustomSmokeGenerator",
-            "--root",
-            "/tmp/repo",
-        ])
+        exit_code = cli_module.main(
+            [
+                "--json",
+                "workspace",
+                "generator",
+                "register",
+                "tests.custom_generator_plugin:CustomSmokeGenerator",
+                "--root",
+                "/tmp/repo",
+            ]
+        )
     assert exit_code == 0
     payload = json.loads(stdout.getvalue())
     assert payload["result"]["custom_generators"] == ["tests.custom_generator_plugin:CustomSmokeGenerator"]
 
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main([
-            "--json",
-            "workspace",
-            "generator",
-            "unregister",
-            "tests.custom_generator_plugin:CustomSmokeGenerator",
-            "--root",
-            "/tmp/repo",
-        ])
+        exit_code = cli_module.main(
+            [
+                "--json",
+                "workspace",
+                "generator",
+                "unregister",
+                "tests.custom_generator_plugin:CustomSmokeGenerator",
+                "--root",
+                "/tmp/repo",
+            ]
+        )
     assert exit_code == 0
     payload = json.loads(stdout.getvalue())
     assert payload["result"]["custom_generators"] == []
@@ -415,7 +427,9 @@ def test_cli_test_generate_estimate_cost_and_timings(monkeypatch):
     monkeypatch.setattr(cli_module, "_container_for_root", lambda root: StubWorkspaceContainer())
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main(["--json", "--estimate-cost", "--timings", "test", "generate", "--root", "/tmp/repo", "--repo"])
+        exit_code = cli_module.main(
+            ["--json", "--estimate-cost", "--timings", "test", "generate", "--root", "/tmp/repo", "--repo"]
+        )
     assert exit_code == 0
     payload = json.loads(stdout.getvalue())
     assert payload["estimated_cost"]["count"] == 1
@@ -436,7 +450,9 @@ def test_cli_test_generate_dry_run_overrides_write(monkeypatch):
     monkeypatch.setattr(cli_module, "_container_for_root", lambda root: container)
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main(["--json", "test", "generate", "--root", "/tmp/repo", "--repo", "--write", "--dry-run"])
+        exit_code = cli_module.main(
+            ["--json", "test", "generate", "--root", "/tmp/repo", "--repo", "--write", "--dry-run"]
+        )
     assert exit_code == 0
     assert container.jobs.write_values == [False]
 

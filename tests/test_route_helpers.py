@@ -1,8 +1,10 @@
 """Tests for standalone source helper utilities."""
+
 from src.application.source_utils import definitions_only, count_tests
 
 
 # ── _definitions_only ────────────────────────────────────────────────────────
+
 
 def test_keeps_function_def():
     src = "def add(a, b):\n    return a + b"
@@ -55,6 +57,7 @@ def test_invalid_syntax_returns_source():
 
 
 # ── _count_tests ─────────────────────────────────────────────────────────────
+
 
 def test_count_tests_none():
     assert count_tests("import pytest\n") == 0

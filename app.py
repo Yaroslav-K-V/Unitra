@@ -16,7 +16,7 @@ _console_handler.setFormatter(_fmt)
 
 _file_handler = RotatingFileHandler(
     _LOG_FILE,
-    maxBytes=2 * 1024 * 1024,   # 2 MB per file
+    maxBytes=2 * 1024 * 1024,  # 2 MB per file
     backupCount=3,
     encoding="utf-8",
 )
@@ -34,18 +34,28 @@ if sys.platform.startswith("linux"):
     except ImportError:
         log.info("Installing required GTK packages for Linux...")
         subprocess.run(
-            ["sudo", "apt-get", "install", "-y",
-             "python3-gi", "python3-gi-cairo",
-             "gir1.2-gtk-3.0", "gir1.2-webkit2-4.0"],
-            check=True
+            [
+                "sudo",
+                "apt-get",
+                "install",
+                "-y",
+                "python3-gi",
+                "python3-gi-cairo",
+                "gir1.2-gtk-3.0",
+                "gir1.2-webkit2-4.0",
+            ],
+            check=True,
         )
 
 from flask import Flask
 from routes._security import csrf_guard
-from routes.pages    import pages_bp
+from routes._limiter import limiter
+from routes._errors import register_error_handlers
+from routes._observability import register_observability
+from routes.pages import pages_bp
 from routes.desktop import desktop_bp
 from routes.generate import generate_bp
-from routes.runner   import runner_bp
+from routes.runner import runner_bp
 from routes.workspace import workspace_bp
 from routes.flow_history import flow_history_bp
 from routes.flow_library import flow_library_bp
@@ -56,7 +66,10 @@ import webview
 
 def create_app() -> Flask:
     flask_app = Flask(__name__)
+    register_observability(flask_app)  # X-Request-ID must be first so other handlers can log it
     flask_app.before_request(csrf_guard)
+    limiter.init_app(flask_app)
+    register_error_handlers(flask_app)
     flask_app.register_blueprint(pages_bp)
     flask_app.register_blueprint(desktop_bp)
     flask_app.register_blueprint(generate_bp)
@@ -82,7 +95,9 @@ if __name__ == "__main__":
 
     gsap_js = open(os.path.join(os.path.dirname(__file__), "static", "scripts", "gsap.min.js"), encoding="utf-8").read()
     loading_html = open(os.path.join(os.path.dirname(__file__), "templates", "loading.html"), encoding="utf-8").read()
-    loading_html = loading_html.replace('<script src="/static/scripts/gsap.min.js"></script>', f"<script>{gsap_js}</script>")
+    loading_html = loading_html.replace(
+        '<script src="/static/scripts/gsap.min.js"></script>', f"<script>{gsap_js}</script>"
+    )
 
     window = webview.create_window(
         "Unitra",

@@ -15,6 +15,7 @@ def isolated_recent(tmp_path, monkeypatch):
 
 # ── add_recent ────────────────────────────────────────────────────────────────
 
+
 def test_add_recent_file(tmp_path):
     f = tmp_path / "code.py"
     f.write_text("x = 1")
@@ -75,6 +76,7 @@ def test_add_recent_moves_duplicate_to_front(tmp_path):
 
 
 # ── get_recent ────────────────────────────────────────────────────────────────
+
 
 def test_get_recent_empty(isolated_recent):
     assert get_recent() == []

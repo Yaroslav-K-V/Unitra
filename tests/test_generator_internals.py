@@ -10,9 +10,12 @@ from src.generator import (
 
 # ── _assert_for ──────────────────────────────────────────────────────────────
 
+
 def _func(return_annotation=None, return_value=None, args=None):
     return FunctionInfo(
-        name="f", args=args or [], defaults=[],
+        name="f",
+        args=args or [],
+        defaults=[],
         return_annotation=return_annotation,
         docstring=None,
         return_value=return_value,
@@ -69,6 +72,7 @@ def test_assert_for_no_annotation_no_return():
 
 # ── _default_for ─────────────────────────────────────────────────────────────
 
+
 def test_default_for_int():
     assert _default_for("int") == "0"
 
@@ -103,10 +107,14 @@ def test_default_for_no_annotation():
 
 # ── _generate_edge_test ───────────────────────────────────────────────────────
 
+
 def _annotated_func(name, args, annotations):
     return FunctionInfo(
-        name=name, args=args, defaults=[],
-        return_annotation=None, docstring=None,
+        name=name,
+        args=args,
+        defaults=[],
+        return_annotation=None,
+        docstring=None,
         arg_annotations=annotations,
     )
 
@@ -147,8 +155,11 @@ def test_edge_test_multiple_args():
 
 def test_edge_test_skips_self():
     f = FunctionInfo(
-        name="method", args=["self", "x"], defaults=[],
-        return_annotation=None, docstring=None,
+        name="method",
+        args=["self", "x"],
+        defaults=[],
+        return_annotation=None,
+        docstring=None,
         is_method=True,
         arg_annotations={"x": "int"},
     )
@@ -159,41 +170,42 @@ def test_edge_test_skips_self():
 
 # ── generate_test_module ──────────────────────────────────────────────────────
 
+
 def test_module_always_has_pytest_import():
     assert generate_test_module([]).startswith("import pytest")
 
 
 def test_module_no_defaults_test_when_not_all_args_defaulted():
     """Function with 2 args and 1 default must NOT get a defaults test."""
-    funcs = [FunctionInfo(name="f", args=["a", "b"], defaults=["0"],
-                          return_annotation=None, docstring=None)]
+    funcs = [FunctionInfo(name="f", args=["a", "b"], defaults=["0"], return_annotation=None, docstring=None)]
     result = generate_test_module(funcs)
     assert "def test_f_defaults():" not in result
 
 
 def test_module_defaults_test_when_all_args_defaulted():
-    funcs = [FunctionInfo(name="f", args=["a"], defaults=["0"],
-                          return_annotation=None, docstring=None)]
+    funcs = [FunctionInfo(name="f", args=["a"], defaults=["0"], return_annotation=None, docstring=None)]
     result = generate_test_module(funcs)
     assert "def test_f_defaults():" in result
 
 
 def test_module_includes_edge_tests_for_annotated():
-    funcs = [FunctionInfo(name="inc", args=["n"], defaults=[],
-                          return_annotation="int", docstring=None,
-                          arg_annotations={"n": "int"})]
+    funcs = [
+        FunctionInfo(
+            name="inc", args=["n"], defaults=[], return_annotation="int", docstring=None, arg_annotations={"n": "int"}
+        )
+    ]
     result = generate_test_module(funcs)
     assert "parametrize" in result
 
 
 def test_module_no_edge_tests_without_annotations():
-    funcs = [FunctionInfo(name="foo", args=["x"], defaults=[],
-                          return_annotation=None, docstring=None)]
+    funcs = [FunctionInfo(name="foo", args=["x"], defaults=[], return_annotation=None, docstring=None)]
     result = generate_test_module(funcs)
     assert "parametrize" not in result
 
 
 # ── generate_class_tests ─────────────────────────────────────────────────────
+
 
 def test_class_tests_uses_type_defaults_for_ctor():
     """Constructor with int arg → Foo(0) in generated test."""
@@ -210,13 +222,22 @@ def test_class_tests_uses_type_defaults_for_ctor():
 
 
 def test_class_tests_method_skips_self():
-    method = FunctionInfo(name="run", args=["self", "n"], defaults=[],
-                          return_annotation=None, docstring=None,
-                          is_method=True, arg_annotations={"n": "int"})
+    method = FunctionInfo(
+        name="run",
+        args=["self", "n"],
+        defaults=[],
+        return_annotation=None,
+        docstring=None,
+        is_method=True,
+        arg_annotations={"n": "int"},
+    )
     cls = ClassInfo(
         name="Worker",
-        constructor_args=[], constructor_annotations={},
-        constructor_defaults=[], methods=[method], base_classes=[],
+        constructor_args=[],
+        constructor_annotations={},
+        constructor_defaults=[],
+        methods=[method],
+        base_classes=[],
     )
     result = generate_class_tests([cls])
     assert "obj.run(0)" in result

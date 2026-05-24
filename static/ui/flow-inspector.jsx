@@ -182,7 +182,7 @@ function ParamsForm({ node, set }) {
     case 'process.ai': {
       const defaults = (typeof window.readAIDefaults === 'function')
         ? window.readAIDefaults()
-        : { provider: 'OpenAI', model: 'gpt-4o-mini', budget: 32000 };
+        : { provider: 'OpenAI', model: 'gpt-5.4-mini', budget: 32000 };
       const inherit = c.inherit !== false; // default to inheriting
       const effProvider = inherit ? defaults.provider : (c.provider || defaults.provider);
       const effModel    = inherit ? defaults.model    : (c.model    || defaults.model);

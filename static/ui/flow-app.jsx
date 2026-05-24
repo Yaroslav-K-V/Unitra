@@ -62,6 +62,7 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
   const [runState, setRunState] = React.useState({ status:'idle', activeNodeId:null, activeEdges:[] }); // idle | running | ok | err
   const [lastDurations, setLastDurations] = React.useState({});  // { nodeId: ms }
   const [showCmdK, setShowCmdK] = React.useState(false);
+  const [showShortcuts, setShowShortcuts] = React.useState(false);
   const [promoteDialog, setPromoteDialog] = React.useState(false);
   const [libraryOpen, setLibraryOpen] = React.useState(false);
   const [logs, setLogs] = React.useState([]);
@@ -606,7 +607,44 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
     runTimersRef.current = [];
     setRunState({ status:'idle', activeNodeId:null, activeEdges:[] });
   };
+  // ── Pre-run validation ───────────────────────────────
+  const validateWorkflow = () => {
+    const execNodes = workflow.nodes.filter(n => !NODE_TYPES[n.type]?.noExecute);
+    if (execNodes.length === 0) {
+      showToast({ msg: 'Nothing to run — add at least one step to the canvas.', type: 'error' });
+      return false;
+    }
+    const hasTriggerOrSource = execNodes.some(n =>
+      n.type.startsWith('trigger.') || n.type.startsWith('source.')
+    );
+    if (!hasTriggerOrSource) {
+      showToast({ msg: 'Add a trigger or source step to start the flow.', type: 'warn' });
+      return false;
+    }
+    const edges = workflow.edges;
+    const errors = [];
+    for (const n of execNodes) {
+      const def = NODE_TYPES[n.type] || {};
+      // snippet nodes must have code
+      if (n.type === 'source.snippet' && !n.config?.source?.trim()) {
+        errors.push(`"${n.name}": paste code or remove this step`);
+      }
+      // process / output / branch nodes must have at least one incoming edge
+      const cat = def.cat;
+      if ((cat === 'process' || cat === 'output' || cat === 'branch') && !def.noInputPort) {
+        const hasIncoming = edges.some(e => e.to === n.id);
+        if (!hasIncoming) errors.push(`"${n.name}": no incoming connection`);
+      }
+    }
+    if (errors.length > 0) {
+      showToast({ msg: `Fix before running:\n• ${errors.slice(0, 3).join('\n• ')}`, type: 'error' });
+      return false;
+    }
+    return true;
+  };
+
   const runWorkflow = async () => {
+    if (!validateWorkflow()) return;
     stopRun();
     // Reset states
     setWorkflow(w => ({ ...w, nodes: w.nodes.map(n => ({ ...n, state:'idle', output:null })) }));
@@ -917,11 +955,12 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
         if (selectedEdge) { e.preventDefault(); deleteEdge(selectedEdge); }
       }
       if (meta && (e.key === 'd' || e.key === 'D') && selectedNode) { e.preventDefault(); duplicateNode(selectedNode); }
+      if (e.key === '?' && !meta) { e.preventDefault(); setShowShortcuts(v => !v); return; }
       if (e.key === 'Escape') {
         setSelectedNode(null); setSelectedNodes(new Set());
         setSelectedEdge(null); setContextMenu(null);
         setShowCmdK(false); setLibraryOpen(false);
-        setPromoteDialog(false);
+        setShowShortcuts(false); setPromoteDialog(false);
       }
       if (e.key === '0' && !meta) { setView({ x:-120, y:-240, scale:0.78 }); }
       if (e.key === '=' || e.key === '+') { setView(v => ({ ...v, scale: Math.min(1.6, v.scale * 1.15) })); }
@@ -986,13 +1025,23 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
     <div className={`flow-app${embedded ? ' embedded' : ''}${quickMode ? ' quick' : ''}`} data-screen-label={quickMode ? 'Quick · Flow' : 'Flow editor'}>
       {/* Topbar */}
       <header className="flow-topbar">
-        <div className="flow-brand" onClick={() => showToast('Unitra Flow · v0.4 · local')}>
-          <img src="/static/ui/assets/unitra-logo.svg" alt=""/>
-          <span className="flow-brand-text">Unitra Flow</span>
-        </div>
-        <div className="flow-crumbs">
-          <span>Workspace</span><span className="sep">/</span><span className="repo">~/payments-service</span>
-        </div>
+        {/* Brand (logo + name) is only shown when the flow editor runs
+            standalone.  When embedded into the app shell (every current
+            entry-point), the shell already renders the Unitra brand — a
+            second one inside the flow toolbar is visual noise. */}
+        {!embedded && (
+          <div className="flow-brand" onClick={() => showToast('Unitra Flow · v0.4 · local')}>
+            <img src="/static/ui/assets/unitra-logo.svg" alt=""/>
+            <span className="flow-brand-text">Unitra Flow</span>
+          </div>
+        )}
+        {/* Workspace breadcrumb is meaningless in Quick mode (Scratchpad has
+            no associated workspace). */}
+        {!quickMode && (
+          <div className="flow-crumbs">
+            <span>Workspace</span><span className="sep">/</span><span className="repo">~/payments-service</span>
+          </div>
+        )}
         <input className="flow-title-input"
           value={workflow.name}
           onChange={e => setWorkflow(w => ({ ...w, name: e.target.value }))}
@@ -1062,6 +1111,7 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
           <div className="tb-divider"/>
           <button className="tb-btn" onClick={()=>{ try{ localStorage.setItem(LS_FLOW, JSON.stringify({workflow, theme, view})); } catch{}; showToast('Workflow saved'); }}>{FlowIcon.Save} Save</button>
           <button className="tb-btn icon-only" title="Canvas tweaks (edges, snap, minimap)" onClick={() => setTweaksOpen(v => !v)}>{FlowIcon.Cog || '⚙'}</button>
+          <button className="tb-btn icon-only" title="Keyboard shortcuts  (?)" onClick={() => setShowShortcuts(v => !v)} style={{fontWeight:700,fontSize:13}}>?</button>
           {!embedded && (
             <button className="tb-btn icon-only" title={theme==='dark'?'Light theme':'Dark theme'} onClick={() => { const t = theme==='dark'?'light':'dark'; setTheme(t); persistEdit({ theme: t }); }}>
               {theme === 'dark' ? FlowIcon.Sun : FlowIcon.Moon}
@@ -1453,6 +1503,9 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
         />
       )}
 
+      {/* Keyboard shortcuts reference panel */}
+      {showShortcuts && <ShortcutsPanel onClose={() => setShowShortcuts(false)} />}
+
       {/* Promote dialog (Quick → Workspace) */}
       {promoteDialog && quickMode && (
         <PromoteDialog
@@ -1719,6 +1772,77 @@ function TG({ label, value, options, onChange }) {
 window.FlowApp = FlowApp;
 
 // ── ⌘K command palette ────────────────────────────────────
+// ── Keyboard Shortcuts Panel ─────────────────────────────────────────────────
+function ShortcutsPanel({ onClose }) {
+  const SECTIONS = [
+    { title: 'Canvas', rows: [
+      ['Space', 'Pan mode (hold)'],
+      ['+ / -', 'Zoom in / out'],
+      ['0', 'Reset zoom & position'],
+      ['Scroll', 'Zoom on canvas'],
+    ]},
+    { title: 'Selection', rows: [
+      ['Click', 'Select step'],
+      ['Shift+Click', 'Multi-select'],
+      ['Drag (empty)', 'Lasso select'],
+      ['Escape', 'Deselect all'],
+      ['Delete / ⌫', 'Remove selected'],
+    ]},
+    { title: 'Edit', rows: [
+      ['⌘Z', 'Undo'],
+      ['⌘⇧Z / ⌘Y', 'Redo'],
+      ['⌘D', 'Duplicate step'],
+      ['⌘K', 'Command palette'],
+      ['?', 'This shortcut panel'],
+    ]},
+    { title: 'Flow', rows: [
+      ['⌘↵', 'Run flow'],
+      ['Right-click edge', 'Insert step / reverse'],
+      ['Right-click step', 'Run solo / duplicate'],
+    ]},
+  ];
+  return (
+    <div className="modal-backdrop" onClick={onClose} style={{zIndex:3000}}>
+      <div className="modal-box" onClick={e => e.stopPropagation()}
+        style={{width:480,maxHeight:'80vh',overflowY:'auto',padding:'20px 24px'}}>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}}>
+          <span style={{fontWeight:700,fontSize:15}}>Keyboard shortcuts</span>
+          <button className="icon-btn" onClick={onClose} style={{fontSize:18,lineHeight:1}}>×</button>
+        </div>
+        {SECTIONS.map(sec => (
+          <div key={sec.title} style={{marginBottom:16}}>
+            <div style={{fontSize:11,fontWeight:700,letterSpacing:'.1em',textTransform:'uppercase',
+              color:'var(--text-faint)',marginBottom:6}}>{sec.title}</div>
+            <table style={{width:'100%',borderCollapse:'collapse'}}>
+              <tbody>
+                {sec.rows.map(([key, desc]) => (
+                  <tr key={key} style={{borderBottom:'1px solid var(--border)'}}>
+                    <td style={{padding:'5px 0',width:140}}>
+                      {key.split('/').map((k,i) => (
+                        <React.Fragment key={i}>
+                          {i>0 && <span style={{color:'var(--text-faint)',padding:'0 4px'}}>/</span>}
+                          <kbd style={{background:'var(--card-alt)',border:'1px solid var(--border)',
+                            borderRadius:4,padding:'1px 6px',fontSize:11,fontFamily:'monospace'}}>{k.trim()}</kbd>
+                        </React.Fragment>
+                      ))}
+                    </td>
+                    <td style={{padding:'5px 0',color:'var(--text-muted)',fontSize:13}}>{desc}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+        <div style={{marginTop:8,fontSize:11,color:'var(--text-faint)',textAlign:'center'}}>
+          Press <kbd style={{background:'var(--card-alt)',border:'1px solid var(--border)',
+            borderRadius:4,padding:'1px 5px',fontSize:11}}>?</kbd> or <kbd style={{background:'var(--card-alt)',border:'1px solid var(--border)',
+            borderRadius:4,padding:'1px 5px',fontSize:11}}>Esc</kbd> to close
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CmdK({ onClose, onSelectType }) {
   const [q, setQ] = React.useState('');
   const [idx, setIdx] = React.useState(0);

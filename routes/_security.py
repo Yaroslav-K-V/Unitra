@@ -36,4 +36,13 @@ def csrf_guard():
     if is_local_origin(origin):
         return None
     log.warning("blocked cross-origin %s %s from Origin=%r", request.method, request.path, origin)
-    return jsonify({"error": "cross-origin request rejected"}), 403
+    # Structured error shape: error / action / code.  Kept as a plain jsonify
+    # (not error_response) to avoid the import cycle: app.py → register_error_handlers
+    # → AiCallError → agent.main → src/* — all before before_request handlers wire up.
+    return jsonify(
+        {
+            "error": "Cross-origin request rejected.",
+            "action": "Only requests from the local app are allowed.",
+            "code": "CSRF_REJECTED",
+        }
+    ), 403

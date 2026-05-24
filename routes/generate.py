@@ -3,6 +3,8 @@ import json
 import logging
 from flask import Blueprint, Response, jsonify, request, stream_with_context
 
+from routes._limiter import limiter
+
 log = logging.getLogger(__name__)
 
 from src.application.ai_policy import AiPolicy
@@ -13,8 +15,11 @@ from src.container import get_container, reset_container
 generate_bp = Blueprint("generate", __name__)
 
 _DEF_TYPES = (
-    ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
-    ast.Import, ast.ImportFrom,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.Import,
+    ast.ImportFrom,
 )
 
 
@@ -29,7 +34,7 @@ def _definitions_only(source: str) -> str:
     parts = []
     for node in tree.body:
         if isinstance(node, _DEF_TYPES):
-            parts.append("\n".join(lines[node.lineno - 1:node.end_lineno]))
+            parts.append("\n".join(lines[node.lineno - 1 : node.end_lineno]))
     return "\n\n".join(parts)
 
 
@@ -49,6 +54,7 @@ def scan_count():
 
 
 @generate_bp.route("/generate", methods=["POST"])
+@limiter.limit("10 per minute")
 def generate():
     data = request.get_json()
     code = data.get("code", "")
@@ -87,39 +93,67 @@ def generate_project():
 
 @generate_bp.route("/settings/save", methods=["POST"])
 def settings_save():
-    body = request.get_json()
-    log.info("settings/save: provider=%s model=%s", body.get("provider", ""), body.get("model", ""))
-    try:
-        result = get_container().settings.save_settings(
-            SaveSettingsRequest(
-                provider=body.get("provider", ""),
-                api_key=body.get("api_key", ""),
-                model=body.get("model", ""),
-                show_hints=body.get("show_hints"),
-                ai_policy=AiPolicy.from_dict(body.get("ai_policy", {})) if "ai_policy" in body else None,
-            )
+    from routes._errors import set_debug_mode  # local import to avoid cycle
+    from routes._observability import log_event
+
+    body = request.get_json() or {}
+    log_event(
+        "settings_save_request",
+        provider=body.get("provider", ""),
+        model=body.get("model", ""),
+        has_api_key=bool(body.get("api_key")),
+        base_url=body.get("base_url", ""),
+        debug=body.get("debug"),
+    )
+    # ValidationError (missing credentials, bad base_url) → structured 400 via
+    # app-level handler.  No more try/except wallpaper.
+    result = get_container().settings.save_settings(
+        SaveSettingsRequest(
+            provider=body.get("provider", ""),
+            api_key=body.get("api_key", ""),
+            model=body.get("model", ""),
+            # Sentinels: missing → leave alone, "" → clear, "http…" → save
+            base_url=body.get("base_url") if "base_url" in body else None,
+            show_hints=body.get("show_hints"),
+            debug=body.get("debug"),
+            ai_policy=AiPolicy.from_dict(body.get("ai_policy", {})) if "ai_policy" in body else None,
         )
-        reset_container()
-    except ValidationError as exc:
-        log.warning("settings/save: validation error — %s", exc)
-        return jsonify({"error": str(exc)}), 400
-    log.info("settings/save: saved OK (provider=%s)", result.provider)
-    return jsonify({
-        "ok": result.saved,
-        "provider": result.provider,
-        "model": result.model,
-        "api_key_set": result.api_key_set,
-        "openai_api_key_set": result.openai_api_key_set,
-        "openrouter_api_key_set": result.openrouter_api_key_set,
-        "ollama_api_key_set": result.ollama_api_key_set,
-        "show_hints": result.show_hints,
-        "ai_policy": getattr(result, "ai_policy", AiPolicy()).to_dict(),
-    })
+    )
+    reset_container()
+    # Apply the debug toggle immediately so subsequent error responses
+    # include tracebacks without an app restart.
+    if body.get("debug") is not None:
+        set_debug_mode(bool(body.get("debug")))
+    log_event(
+        "settings_save_ok",
+        provider=result.provider,
+        model=result.model,
+        base_url=result.base_url,
+        debug=result.debug,
+    )
+    return jsonify(
+        {
+            "ok": result.saved,
+            "provider": result.provider,
+            "model": result.model,
+            "api_key_set": result.api_key_set,
+            "openai_api_key_set": result.openai_api_key_set,
+            "openrouter_api_key_set": result.openrouter_api_key_set,
+            "ollama_api_key_set": result.ollama_api_key_set,
+            "base_url": result.base_url,
+            "show_hints": result.show_hints,
+            "debug": result.debug,
+            "ai_policy": getattr(result, "ai_policy", AiPolicy()).to_dict(),
+        }
+    )
 
 
 @generate_bp.route("/generate-ai", methods=["POST"])
+@limiter.limit("10 per minute")
 def generate_ai():
-    data = request.get_json()
+    from routes._errors import error_response
+
+    data = request.get_json() or {}
     try:
         if "code" in data:
             result = get_container().ai_generation.generate_from_code(data["code"])
@@ -130,17 +164,26 @@ def generate_ai():
         elif "folder" in data:
             result = get_container().ai_generation.generate_from_folder(data["folder"])
         else:
-            raise ValidationError("No input provided")
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+            return error_response(
+                "VALIDATION",
+                message="No input provided.",
+                action="Send one of: code, paths, file, folder.",
+            )
+    # ValidationError + AiCallError are caught by app-level handlers;
+    # EnvironmentError covers missing API keys for OpenAI/OpenRouter.
     except EnvironmentError as exc:
-        return jsonify({"error": str(exc)}), 500
-    except Exception as exc:
-        return jsonify({"error": f"Agent error: {exc}"}), 500
+        return error_response(
+            "AI_UNAVAILABLE",
+            message=str(exc),
+            action="Configure the AI provider in Settings or set the API key in .env.",
+            status=503,
+            exc=exc,
+        )
     return jsonify(result.__dict__)
 
 
 @generate_bp.route("/generate-ai-stream", methods=["GET"])
+@limiter.limit("10 per minute")
 def generate_ai_stream():
     source_code = request.args.get("code", "")
 

@@ -16,8 +16,7 @@ class Api:
 
     def open_file(self):
         result = webview.windows[0].create_file_dialog(
-            webview.FileDialog.OPEN,
-            file_types=("Python files (*.py)", "All files (*.*)")
+            webview.FileDialog.OPEN, file_types=("Python files (*.py)", "All files (*.*)")
         )
         if not result:
             return None
@@ -27,9 +26,7 @@ class Api:
 
     def open_files(self):
         result = webview.windows[0].create_file_dialog(
-            webview.FileDialog.OPEN,
-            allow_multiple=True,
-            file_types=("Python files (*.py)", "All files (*.*)")
+            webview.FileDialog.OPEN, allow_multiple=True, file_types=("Python files (*.py)", "All files (*.*)")
         )
         if not result:
             return None
@@ -45,9 +42,7 @@ class Api:
 
     def save_file(self, content: str, default_name: str = "test_generated.py"):
         result = webview.windows[0].create_file_dialog(
-            webview.FileDialog.SAVE,
-            save_filename=default_name,
-            file_types=("Python files (*.py)",)
+            webview.FileDialog.SAVE, save_filename=default_name, file_types=("Python files (*.py)",)
         )
         if not result:
             return None
@@ -76,7 +71,10 @@ class Api:
             return {"ok": False, "error": f"path does not exist: {path}"}
         try:
             if sys.platform == "darwin":
-                subprocess.run(["open", "-R" if os.path.isfile(path) else path] + ([path] if os.path.isfile(path) else []), check=False)
+                subprocess.run(
+                    ["open", "-R" if os.path.isfile(path) else path] + ([path] if os.path.isfile(path) else []),
+                    check=False,
+                )
             elif sys.platform == "win32":
                 if os.path.isfile(path):
                     subprocess.run(["explorer", "/select,", path], check=False)

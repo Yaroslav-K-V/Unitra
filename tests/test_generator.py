@@ -3,23 +3,20 @@ from src.generator import generate_test_module, generate_class_tests
 
 
 def test_generates_basic_test():
-    funcs = [FunctionInfo(name="add", args=["a", "b"], defaults=[],
-                          return_annotation=None, docstring=None)]
+    funcs = [FunctionInfo(name="add", args=["a", "b"], defaults=[], return_annotation=None, docstring=None)]
     result = generate_test_module(funcs)
     assert "def test_add_basic():" in result
     assert "result = add(0, 0)" in result
 
 
 def test_generates_return_assertion():
-    funcs = [FunctionInfo(name="square", args=["x"], defaults=[],
-                          return_annotation="int", docstring=None)]
+    funcs = [FunctionInfo(name="square", args=["x"], defaults=[], return_annotation="int", docstring=None)]
     result = generate_test_module(funcs)
     assert "assert isinstance(result, int)" in result
 
 
 def test_generates_defaults_test():
-    funcs = [FunctionInfo(name="greet", args=["name"], defaults=["'World'"],
-                          return_annotation=None, docstring=None)]
+    funcs = [FunctionInfo(name="greet", args=["name"], defaults=["'World'"], return_annotation=None, docstring=None)]
     result = generate_test_module(funcs)
     assert "def test_greet_defaults():" in result
 

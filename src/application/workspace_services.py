@@ -180,6 +180,7 @@ class WorkspaceService:
 
     def save_ai_backend(self, provider: str, model: str, base_url: str = "") -> dict:
         from src.application.workspace_models import AiBackendConfig
+
         backend = AiBackendConfig(
             provider=provider.strip().lower() or "ollama",
             model=model.strip() or "llama3.2",
@@ -355,7 +356,9 @@ class AgentOrchestrator:
             cache_hit=generated.cache_hit,
         )
 
-    def analyze_failures(self, run_output: str, write_plans, workspace: WorkspaceConfig, profile: AgentProfile) -> List[FailureAnalysisArtifact]:
+    def analyze_failures(
+        self, run_output: str, write_plans, workspace: WorkspaceConfig, profile: AgentProfile
+    ) -> List[FailureAnalysisArtifact]:
         failed_lines = [line.strip() for line in run_output.splitlines() if line.strip().startswith("FAILED ")]
         failure_tests = self._extract_failure_tests(failed_lines)
         failure_categories = self._classify_failures(run_output, failed_lines, failure_tests)
@@ -625,20 +628,24 @@ class AgentOrchestrator:
         for index, line in enumerate(lines):
             category = AgentOrchestrator._classify_failure_text(line, run_output)
             test_name = failure_tests[index] if index < len(failure_tests) else ""
-            categories.append({
-                "test": test_name,
-                "category": category,
-                "summary": line[:500],
-                "ai_repair_candidate": category in AI_REPAIR_ELIGIBLE_CATEGORIES,
-            })
+            categories.append(
+                {
+                    "test": test_name,
+                    "category": category,
+                    "summary": line[:500],
+                    "ai_repair_candidate": category in AI_REPAIR_ELIGIBLE_CATEGORIES,
+                }
+            )
         if not categories and run_output:
             category = AgentOrchestrator._classify_failure_text(run_output, run_output)
-            categories.append({
-                "test": "",
-                "category": category,
-                "summary": run_output[:500],
-                "ai_repair_candidate": category in AI_REPAIR_ELIGIBLE_CATEGORIES,
-            })
+            categories.append(
+                {
+                    "test": "",
+                    "category": category,
+                    "summary": run_output[:500],
+                    "ai_repair_candidate": category in AI_REPAIR_ELIGIBLE_CATEGORIES,
+                }
+            )
         return categories
 
     @staticmethod
@@ -678,7 +685,9 @@ class AgentOrchestrator:
         workspace: WorkspaceConfig,
         profile: AgentProfile,
     ) -> List[dict]:
-        if self._ai_runner is None or not (hasattr(self._ai_runner, "repair_with_overrides") or hasattr(self._ai_runner, "repair")):
+        if self._ai_runner is None or not (
+            hasattr(self._ai_runner, "repair_with_overrides") or hasattr(self._ai_runner, "repair")
+        ):
             return []
         suggestions = []
         for failure in failure_artifacts:
@@ -758,14 +767,16 @@ class AgentOrchestrator:
             action = item.get("action")
             if action not in AI_REPAIR_ACTIONS:
                 action = "needs_human_decision"
-            normalized.append({
-                "action": action,
-                "test_path": item.get("test_path") or failure.test_path,
-                "test_name": item.get("test_name") or (failure.failure_tests[0] if failure.failure_tests else ""),
-                "reason": item.get("reason") or item.get("summary") or "",
-                "details": item.get("details") or item.get("suggestion") or "",
-                "confidence": item.get("confidence"),
-            })
+            normalized.append(
+                {
+                    "action": action,
+                    "test_path": item.get("test_path") or failure.test_path,
+                    "test_name": item.get("test_name") or (failure.failure_tests[0] if failure.failure_tests else ""),
+                    "reason": item.get("reason") or item.get("summary") or "",
+                    "details": item.get("details") or item.get("suggestion") or "",
+                    "confidence": item.get("confidence"),
+                }
+            )
         return normalized
 
     def _build_llm_fallback_context(
@@ -817,9 +828,9 @@ class AgentOrchestrator:
         lines = source_code.splitlines()
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in inferred_names:
-                snippets.append("\n".join(lines[node.lineno - 1:node.end_lineno]))
+                snippets.append("\n".join(lines[node.lineno - 1 : node.end_lineno]))
             elif isinstance(node, ast.ClassDef) and node.name.lower() in inferred_names:
-                snippets.append("\n".join(lines[node.lineno - 1:node.end_lineno]))
+                snippets.append("\n".join(lines[node.lineno - 1 : node.end_lineno]))
         if not snippets:
             snippets.append(source_code[:1200])
         return snippets
@@ -871,7 +882,7 @@ class AgentOrchestrator:
         snippets = []
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in wanted:
-                snippets.append("\n".join(lines[node.lineno - 1:node.end_lineno]))
+                snippets.append("\n".join(lines[node.lineno - 1 : node.end_lineno]))
         if not snippets:
             snippets.append(generated_content[:1200])
         return snippets
@@ -1021,15 +1032,20 @@ class WorkspaceJobService:
         workspace = self._workspace_repository.load_config()
         profile = self._agent_repository.load(job.agent_profile)
         effective_ai_policy = workspace.ai_policy.effective(self._global_ai_policy)
-        self._emit_progress(progress_callback, stage="prepare", progress=8, message="Loaded workspace and agent profile.")
+        self._emit_progress(
+            progress_callback, stage="prepare", progress=8, message="Loaded workspace and agent profile."
+        )
         self._validate_ai_generation_request(job, effective_ai_policy)
         self._validate_ai_repair_request(job, effective_ai_policy)
-        source_paths = self._resolve_target_paths(workspace, TestTarget(
-            scope=job.target_scope,
-            workspace_root=workspace.root_path,
-            folder=job.target_value if job.target_scope == "folder" else "",
-            paths=[path for path in job.target_value.split(",") if path] if job.target_scope == "files" else [],
-        ))
+        source_paths = self._resolve_target_paths(
+            workspace,
+            TestTarget(
+                scope=job.target_scope,
+                workspace_root=workspace.root_path,
+                folder=job.target_value if job.target_scope == "folder" else "",
+                paths=[path for path in job.target_value.split(",") if path] if job.target_scope == "files" else [],
+            ),
+        )
         self._emit_progress(
             progress_callback,
             stage="scan",
@@ -1046,18 +1062,19 @@ class WorkspaceJobService:
 
         preview_cached = False
         if job.mode != "run-tests":
-            planned_lookup = {
-                item.source_path: item
-                for item in self._planner.plan_paths(workspace, source_paths)
-            }
-            preview_key = self._preview_cache_key(job, workspace, profile, source_paths, list(planned_lookup.values()), effective_ai_policy)
+            planned_lookup = {item.source_path: item for item in self._planner.plan_paths(workspace, source_paths)}
+            preview_key = self._preview_cache_key(
+                job, workspace, profile, source_paths, list(planned_lookup.values()), effective_ai_policy
+            )
             if preview_key:
                 cached = self._preview_cache.get(preview_key)
                 if cached is not None:
                     planned_files, written = cached
                     preview_cached = True
             if not preview_cached:
-                self._emit_progress(progress_callback, stage="generate", progress=28, message="Generating managed tests.")
+                self._emit_progress(
+                    progress_callback, stage="generate", progress=28, message="Generating managed tests."
+                )
                 artifacts = self._orchestrator.orchestrate(
                     workspace,
                     profile,
@@ -1132,12 +1149,14 @@ class WorkspaceJobService:
             if job.mode == "fix-failed-tests" and run_returncode:
                 failure_artifacts = self._orchestrator.analyze_failures(run_output, planned_files, workspace, profile)
                 failure_categories = self._collect_failure_categories(failure_artifacts)
-                ai_repair_suggestions, ai_repair_used, ai_repair_status, ai_repair_reason = self._maybe_suggest_ai_repairs(
-                    job,
-                    effective_ai_policy,
-                    failure_artifacts,
-                    workspace,
-                    profile,
+                ai_repair_suggestions, ai_repair_used, ai_repair_status, ai_repair_reason = (
+                    self._maybe_suggest_ai_repairs(
+                        job,
+                        effective_ai_policy,
+                        failure_artifacts,
+                        workspace,
+                        profile,
+                    )
                 )
                 augmented = []
                 for plan, failure in zip(planned_files, failure_artifacts):
@@ -1363,8 +1382,7 @@ class WorkspaceJobService:
         profile: AgentProfile,
     ):
         has_candidates = any(
-            AgentOrchestrator._has_ai_repair_candidates(artifact.failure_categories)
-            for artifact in failure_artifacts
+            AgentOrchestrator._has_ai_repair_candidates(artifact.failure_categories) for artifact in failure_artifacts
         )
         if not has_candidates:
             return [], False, "skipped", "No AI repair candidates were found."
@@ -1474,8 +1492,13 @@ class WorkspaceJobService:
             if not WorkspaceJobService._matches_failure_test(node.name, failure.failure_tests):
                 continue
             transformer = FailureFixTransformer(
-                avoid_zero=any("Avoid zero values for divisor-like parameters." in item for item in failure.recommendations),
-                clamp_extremes=any("Clamp extreme numeric edge cases for exponent-like parameters." in item for item in failure.recommendations),
+                avoid_zero=any(
+                    "Avoid zero values for divisor-like parameters." in item for item in failure.recommendations
+                ),
+                clamp_extremes=any(
+                    "Clamp extreme numeric edge cases for exponent-like parameters." in item
+                    for item in failure.recommendations
+                ),
                 failure_specs=[spec for spec in specs if spec["test"] == node.name],
             )
             updated_node = ast.fix_missing_locations(transformer.visit(ast.fix_missing_locations(node)))
@@ -1514,16 +1537,18 @@ class WorkspaceJobService:
             reason = match.group("reason") or ""
             chunk = WorkspaceJobService._failure_chunk(output, test_name, match.group("params") or "")
             combined = "\n".join(part for part in (reason, chunk) if part)
-            specs.append({
-                "test": test_name,
-                "params": match.group("params") or "",
-                "reason": reason,
-                "chunk": chunk,
-                "category": AgentOrchestrator._classify_failure_text(reason or line, combined),
-                "actual_literal": WorkspaceJobService._extract_assert_actual_literal(combined),
-                "exception_name": WorkspaceJobService._extract_exception_name(combined),
-                "did_not_raise": "DID NOT RAISE" in combined,
-            })
+            specs.append(
+                {
+                    "test": test_name,
+                    "params": match.group("params") or "",
+                    "reason": reason,
+                    "chunk": chunk,
+                    "category": AgentOrchestrator._classify_failure_text(reason or line, combined),
+                    "actual_literal": WorkspaceJobService._extract_assert_actual_literal(combined),
+                    "exception_name": WorkspaceJobService._extract_exception_name(combined),
+                    "did_not_raise": "DID NOT RAISE" in combined,
+                }
+            )
         return specs
 
     @staticmethod
@@ -1676,7 +1701,9 @@ class FailureFixTransformer(ast.NodeTransformer):
                         items=[
                             ast.withitem(
                                 context_expr=ast.Call(
-                                    func=ast.Attribute(value=ast.Name(id="pytest", ctx=ast.Load()), attr="raises", ctx=ast.Load()),
+                                    func=ast.Attribute(
+                                        value=ast.Name(id="pytest", ctx=ast.Load()), attr="raises", ctx=ast.Load()
+                                    ),
                                     args=[ast.Name(id=actual_exception, ctx=ast.Load())],
                                     keywords=[],
                                 ),

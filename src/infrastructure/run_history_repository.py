@@ -57,11 +57,7 @@ class RunHistoryRepository:
     def list_ids(self, limit: int = 20):
         if not os.path.isdir(self.runs_dir):
             return []
-        run_files = sorted(
-            filename[:-5]
-            for filename in os.listdir(self.runs_dir)
-            if filename.endswith(".json")
-        )
+        run_files = sorted(filename[:-5] for filename in os.listdir(self.runs_dir) if filename.endswith(".json"))
         return list(reversed(run_files[-limit:]))
 
     def load(self, history_id: str):

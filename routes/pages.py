@@ -7,6 +7,7 @@ pages_bp = Blueprint("pages", __name__)
 
 try:
     from importlib.metadata import version as _pkg_version
+
     _APP_VERSION = _pkg_version("unitra")
 except Exception:
     _APP_VERSION = "0.1.0"
@@ -15,10 +16,18 @@ except Exception:
 _UI_DIR = ("static", "ui")
 _BUNDLE_PARTS = ("dist", "bundle.js")
 _JSX_FILES = (
-    "shared.jsx", "screens.jsx", "console.jsx",
-    "flow-icons.jsx", "flow-data.jsx", "flow-history.jsx",
-    "flow-library.jsx", "flow-templates.jsx", "flow-codeeditor.jsx",
-    "flow-canvas.jsx", "flow-inspector.jsx", "flow-app.jsx",
+    "shared.jsx",
+    "screens.jsx",
+    "console.jsx",
+    "flow-icons.jsx",
+    "flow-data.jsx",
+    "flow-history.jsx",
+    "flow-library.jsx",
+    "flow-templates.jsx",
+    "flow-codeeditor.jsx",
+    "flow-canvas.jsx",
+    "flow-inspector.jsx",
+    "flow-app.jsx",
     "prototype-v2.jsx",
 )
 _STALE_WARNED = False
@@ -56,11 +65,13 @@ def _serve_ui():
 @pages_bp.route("/health")
 def health():
     stale = _bundle_staleness()
-    return jsonify({
-        "ok": True,
-        "version": _APP_VERSION,
-        "bundle_stale": stale or None,
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "version": _APP_VERSION,
+            "bundle_stale": stale or None,
+        }
+    )
 
 
 @pages_bp.route("/favicon.ico")

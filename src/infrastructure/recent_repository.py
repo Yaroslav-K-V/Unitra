@@ -13,9 +13,7 @@ class JsonRecentRepository:
     def list_items(self) -> List[RecentItem]:
         items = self._load()
         return [
-            RecentItem(path=item["path"], type=item["type"])
-            for item in items
-            if os.path.exists(item.get("path", ""))
+            RecentItem(path=item["path"], type=item["type"]) for item in items if os.path.exists(item.get("path", ""))
         ]
 
     def add_item(self, path: str) -> None:
@@ -24,7 +22,7 @@ class JsonRecentRepository:
         items = self._load()
         items = [item for item in items if item.get("path") != path]
         items.insert(0, entry)
-        self._save(items[:self._max_recent])
+        self._save(items[: self._max_recent])
 
     def _load(self) -> List[Dict[str, str]]:
         if not os.path.exists(self._recent_path):

@@ -12,21 +12,23 @@ class JobRepository:
     def save(self, job: JobDefinition) -> JobDefinition:
         os.makedirs(self.jobs_dir, exist_ok=True)
         path = os.path.join(self.jobs_dir, f"{job.name}.toml")
-        content = dumps({
-            "job": {
-                "name": job.name,
-                "mode": job.mode,
-                "target_scope": job.target_scope,
-                "target_value": job.target_value,
-                "output_policy": job.output_policy,
-                "run_pytest_args": job.run_pytest_args,
-                "coverage": job.coverage,
-                "timeout": job.timeout,
-                "agent_profile": job.agent_profile,
-                "use_ai_generation": job.use_ai_generation,
-                "use_ai_repair": job.use_ai_repair,
+        content = dumps(
+            {
+                "job": {
+                    "name": job.name,
+                    "mode": job.mode,
+                    "target_scope": job.target_scope,
+                    "target_value": job.target_value,
+                    "output_policy": job.output_policy,
+                    "run_pytest_args": job.run_pytest_args,
+                    "coverage": job.coverage,
+                    "timeout": job.timeout,
+                    "agent_profile": job.agent_profile,
+                    "use_ai_generation": job.use_ai_generation,
+                    "use_ai_repair": job.use_ai_repair,
+                }
             }
-        })
+        )
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(content)
         return job

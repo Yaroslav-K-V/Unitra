@@ -95,14 +95,14 @@ if TEXTUAL_AVAILABLE:
         }
 
         .section {
-            margin-bottom: 1;
+            margin - bottom: 1;
             border: round {DEFAULT_THEME.colors["border"]};
             padding: 1;
             background: {DEFAULT_THEME.colors["card"]};
         }
 
         .screen-title {
-            text-style: bold;
+            text - style: bold;
             margin-bottom: 1;
             color: {DEFAULT_THEME.colors["accent"]};
         }
@@ -681,9 +681,7 @@ if TEXTUAL_AVAILABLE:
                 )
             if result.action == "workspace.validate":
                 return Panel(
-                    Text.from_markup(
-                        f"{textual_status_markup('pass')}\nWorkspace metadata looks healthy."
-                    ),
+                    Text.from_markup(f"{textual_status_markup('pass')}\nWorkspace metadata looks healthy."),
                     title="Workspace validation",
                     border_style=DEFAULT_THEME.colors["success"],
                 )
@@ -905,14 +903,16 @@ if TEXTUAL_AVAILABLE:
                     planned_table.add_row("…", f"{len(planned) - 8} more entries", "")
                 sections.extend([Text(""), planned_table])
             if run.get("output"):
-                sections.extend([
-                    Text(""),
-                    Panel(
-                        Text(run["output"], style=DEFAULT_THEME.colors["text_muted"]),
-                        title="Pytest output",
-                        border_style=DEFAULT_THEME.colors["border"],
-                    ),
-                ])
+                sections.extend(
+                    [
+                        Text(""),
+                        Panel(
+                            Text(run["output"], style=DEFAULT_THEME.colors["text_muted"]),
+                            title="Pytest output",
+                            border_style=DEFAULT_THEME.colors["border"],
+                        ),
+                    ]
+                )
             return Panel(Group(*sections), title="Run result", border_style=DEFAULT_THEME.colors["border_strong"])
 
         def _render_guided_result(self, payload) -> Panel:

@@ -25,10 +25,11 @@ jobs:
       - name: Install ruff
         run: pip install "ruff>=0.11.0"
 
+      - name: Check formatting
+        # Re-enabled after the `ruff format .` baseline commit.
+        run: ruff format --check .
+
       - name: Lint (errors + undefined names)
-        # ruff format --check is intentionally omitted: formatting the whole
-        # existing codebase is a separate one-off commit.  Add it back once
-        # `ruff format .` has been run and committed.
         run: ruff check .
 
   eslint:

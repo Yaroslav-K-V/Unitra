@@ -121,7 +121,9 @@ class GuidedAgentService:
                 ),
             ],
         )
-        guided = self._append_event(guided, "plan", "", "created", "Guided plan created", "Built the core repo workflow.")
+        guided = self._append_event(
+            guided, "plan", "", "created", "Guided plan created", "Built the core repo workflow."
+        )
         history_id = self._runs.create_guided(guided)
         guided = replace(guided, history_id=history_id)
         self._runs.save_guided(guided)
@@ -139,7 +141,9 @@ class GuidedAgentService:
             target_value=getattr(job, "target_value", "") or "",
             steps=steps,
         )
-        guided = self._append_event(guided, "plan", "", "created", "Guided plan created", f"Built a guided plan from saved job '{name}'.")
+        guided = self._append_event(
+            guided, "plan", "", "created", "Guided plan created", f"Built a guided plan from saved job '{name}'."
+        )
         history_id = self._runs.create_guided(guided)
         guided = replace(guided, history_id=history_id)
         self._runs.save_guided(guided)
@@ -198,7 +202,9 @@ class GuidedAgentService:
         guided = self._replace_step(guided, updated)
         if guided.awaiting_step_id == step_id:
             guided = replace(guided, awaiting_step_id="")
-        guided = self._append_event(guided, "approval", step.id, "skipped", f"Skipped: {step.title}", "User skipped this step.")
+        guided = self._append_event(
+            guided, "approval", step.id, "skipped", f"Skipped: {step.title}", "User skipped this step."
+        )
         self._runs.save_guided(guided)
         return self._auto_progress(guided, target=self._target_for_guided(guided))
 
@@ -208,7 +214,9 @@ class GuidedAgentService:
         updated = replace(step, status="rejected", summary="Rejected by user.")
         guided = self._replace_step(guided, updated)
         guided = replace(guided, status="cancelled", awaiting_step_id="", current_step_id=step_id)
-        guided = self._append_event(guided, "approval", step.id, "rejected", f"Rejected: {step.title}", "Guided run was cancelled.")
+        guided = self._append_event(
+            guided, "approval", step.id, "rejected", f"Rejected: {step.title}", "Guided run was cancelled."
+        )
         self._runs.save_guided(guided)
         return guided
 
@@ -223,7 +231,9 @@ class GuidedAgentService:
             if runnable.requires_approval:
                 awaiting = replace(runnable, status="awaiting_approval")
                 current = self._replace_step(current, awaiting)
-                current = replace(current, status="awaiting_approval", awaiting_step_id=awaiting.id, current_step_id=awaiting.id)
+                current = replace(
+                    current, status="awaiting_approval", awaiting_step_id=awaiting.id, current_step_id=awaiting.id
+                )
                 current = self._append_event(
                     current,
                     "approval",
@@ -254,7 +264,9 @@ class GuidedAgentService:
         )
         current = self._replace_step(current, updated)
         child_run_id = getattr(child, "history_id", "")
-        child_run_ids = list(dict.fromkeys([*current.child_run_ids, child_run_id])) if child_run_id else list(current.child_run_ids)
+        child_run_ids = (
+            list(dict.fromkeys([*current.child_run_ids, child_run_id])) if child_run_id else list(current.child_run_ids)
+        )
         current = replace(
             current,
             child_run_ids=child_run_ids,
@@ -274,7 +286,9 @@ class GuidedAgentService:
             repair = self._find_step(current, "repair_failures")
             if repair is not None:
                 if getattr(child, "run_returncode", None):
-                    repair = replace(repair, status="pending", summary="Tests failed. Review and approve repair when ready.")
+                    repair = replace(
+                        repair, status="pending", summary="Tests failed. Review and approve repair when ready."
+                    )
                 else:
                     repair = replace(repair, status="skipped", summary="Repair was not needed because tests passed.")
                 current = self._replace_step(current, repair)
@@ -333,7 +347,9 @@ class GuidedAgentService:
                     job_mode="generate" if mode == "generate-tests" else "update",
                     write=is_write,
                     job_name=name if is_write else "",
-                    summary="Saved job policy requests a managed write." if is_write else "Saved job policy starts with a safe preview.",
+                    summary="Saved job policy requests a managed write."
+                    if is_write
+                    else "Saved job policy starts with a safe preview.",
                 )
             )
             steps.append(
@@ -458,7 +474,9 @@ class GuidedAgentService:
 
     def _target_for_guided(self, guided: GuidedRun) -> TestTarget:
         if guided.target_scope == "folder":
-            return TestTarget(scope="folder", workspace_root=self._workspace.status().config.root_path, folder=guided.target_value)
+            return TestTarget(
+                scope="folder", workspace_root=self._workspace.status().config.root_path, folder=guided.target_value
+            )
         if guided.target_scope == "files":
             paths = [item for item in guided.target_value.split(",") if item]
             return TestTarget(scope="files", workspace_root=self._workspace.status().config.root_path, paths=paths)

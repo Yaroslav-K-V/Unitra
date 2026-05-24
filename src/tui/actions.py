@@ -533,7 +533,9 @@ class TuiActions:
             action=f"test.{mode}",
             ok=result.run_returncode in (None, 0),
             payload=payload,
-            message=("Wrote managed files." if write else "Prepared preview.") if mode != "fix-failures" else "Processed failure-fix flow.",
+            message=("Wrote managed files." if write else "Prepared preview.")
+            if mode != "fix-failures"
+            else "Processed failure-fix flow.",
         )
         session.remember_result(action_result)
         return action_result

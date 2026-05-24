@@ -5,10 +5,26 @@ from src.application.ai_policy import AiPolicy, WorkspaceAiPolicy
 from src.application.guided_services import guided_run_from_dict
 
 
+# Pricing in USD per million tokens. Used by the SPA cost estimator on AI nodes.
+# Update when new providers / tiers ship.  Local Ollama models are free and
+# intentionally omitted.
 MODEL_PRICING_PER_MILLION = {
+    # OpenAI — GPT-5.4 family + o-series reasoning
     "gpt-5.4": {"input": 2.50, "output": 15.00},
     "gpt-5.4-mini": {"input": 0.750, "output": 4.500},
     "gpt-5.4-nano": {"input": 0.20, "output": 1.25},
+    "o4": {"input": 15.00, "output": 60.00},
+    "o4-mini": {"input": 3.00, "output": 12.00},
+    # Anthropic via OpenRouter (keys match the model id sent over the wire)
+    "anthropic/claude-opus-4.5": {"input": 15.00, "output": 75.00},
+    "anthropic/claude-sonnet-4.5": {"input": 3.00, "output": 15.00},
+    "anthropic/claude-haiku-4.5": {"input": 1.00, "output": 5.00},
+    # Google via OpenRouter
+    "google/gemini-2.5-pro": {"input": 1.25, "output": 10.00},
+    "google/gemini-2.5-flash": {"input": 0.075, "output": 0.30},
+    # Meta + Mistral via OpenRouter
+    "meta-llama/llama-3.3-70b-instruct": {"input": 0.59, "output": 0.79},
+    "mistralai/codestral": {"input": 0.30, "output": 0.90},
 }
 
 
@@ -90,8 +106,7 @@ def summarize_fallback_contexts(contexts: Iterable[dict], model: str = "") -> Di
     rates = MODEL_PRICING_PER_MILLION.get(model or "")
     if rates:
         estimated_cost = (
-            total_input_tokens / 1_000_000 * rates["input"]
-            + total_output_tokens / 1_000_000 * rates["output"]
+            total_input_tokens / 1_000_000 * rates["input"] + total_output_tokens / 1_000_000 * rates["output"]
         )
         summary["estimated_cost_usd"] = round(estimated_cost, 6)
     else:
@@ -129,7 +144,9 @@ def serialize_job_result(result, model: str = "") -> Dict[str, Any]:
     }
 
 
-def serialize_run_history_record(run_id: str, payload: Dict[str, Any], model: str = "", run_loader=None) -> Dict[str, Any]:
+def serialize_run_history_record(
+    run_id: str, payload: Dict[str, Any], model: str = "", run_loader=None
+) -> Dict[str, Any]:
     if (payload or {}).get("kind") == "guided_run" or "steps" in (payload or {}) or "timeline" in (payload or {}):
         return serialize_guided_run_record(run_id, payload, model=model, run_loader=run_loader)
     return serialize_job_history_record(run_id, payload, model=model)

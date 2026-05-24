@@ -17,7 +17,20 @@ class StubContainer:
             return type("ScanResult", (), {"count": 7})()
 
         def generate_from_code(self, code):
-            return type("Result", (), {"__dict__": {"test_code": "ok", "conftest_code": "", "functions_found": 1, "classes_found": 0, "tests_generated": 1, "files_scanned": 0}})()
+            return type(
+                "Result",
+                (),
+                {
+                    "__dict__": {
+                        "test_code": "ok",
+                        "conftest_code": "",
+                        "functions_found": 1,
+                        "classes_found": 0,
+                        "tests_generated": 1,
+                        "files_scanned": 0,
+                    }
+                },
+            )()
 
     class Recent:
         def list_recent(self):
@@ -43,7 +56,9 @@ class StubContainer:
                     "openai_api_key_set": False,
                     "openrouter_api_key_set": False,
                     "ollama_api_key_set": True,
+                    "base_url": "http://localhost:11434/v1/",
                     "show_hints": True,
+                    "debug": False,
                     "ai_policy": AiPolicy(),
                 },
             )()
@@ -61,13 +76,29 @@ class StubContainer:
                     "openai_api_key_set": bool(request.api_key) if provider == "openai" else False,
                     "openrouter_api_key_set": bool(request.api_key) if provider == "openrouter" else False,
                     "ollama_api_key_set": True if provider == "ollama" else False,
+                    "base_url": request.base_url or "http://localhost:11434/v1/",
                     "show_hints": request.show_hints if request.show_hints is not None else True,
+                    "debug": bool(request.debug),
+                    "ai_policy": AiPolicy(),
                 },
             )()
 
     class AiGeneration:
         def generate_from_code(self, code):
-            return type("Result", (), {"__dict__": {"test_code": "ai", "conftest_code": "", "functions_found": 1, "classes_found": 0, "tests_generated": 1, "files_scanned": 0}})()
+            return type(
+                "Result",
+                (),
+                {
+                    "__dict__": {
+                        "test_code": "ai",
+                        "conftest_code": "",
+                        "functions_found": 1,
+                        "classes_found": 0,
+                        "tests_generated": 1,
+                        "files_scanned": 0,
+                    }
+                },
+            )()
 
         def stream_from_code(self, code):
             yield "chunk"
@@ -79,7 +110,11 @@ class StubContainer:
 
     class Workspace:
         def init_workspace(self, root):
-            return type("Cfg", (), {"__dict__": {"root_path": root, "selected_agent_profile": "default", "test_root": "tests/unit"}})()
+            return type(
+                "Cfg",
+                (),
+                {"__dict__": {"root_path": root, "selected_agent_profile": "default", "test_root": "tests/unit"}},
+            )()
 
         def status(self):
             return type(
@@ -590,12 +625,15 @@ def test_csrf_guard_blocks_cross_origin_post():
     client = _build_app().test_client()
     r = client.post("/run-tests", json={"test_code": "def t(): pass"}, headers={"Origin": "http://evil.example.com"})
     assert r.status_code == 403
-    assert "cross-origin" in r.get_json()["error"]
+    body = r.get_json()
+    assert "cross-origin" in body["error"].lower()
+    assert body["code"] == "CSRF_REJECTED"
 
 
 def test_csrf_guard_allows_loopback_origin():
     import routes.runner as runner_module
     import unittest.mock as mock
+
     monkey = mock.patch.object(runner_module, "get_container", lambda: StubContainer())
     monkey.start()
     try:
@@ -610,6 +648,7 @@ def test_csrf_guard_allows_native_callers_without_origin():
     # CLI / pywebview-internal requests don't send Origin; we allow them.
     import routes.runner as runner_module
     import unittest.mock as mock
+
     monkey = mock.patch.object(runner_module, "get_container", lambda: StubContainer())
     monkey.start()
     try:

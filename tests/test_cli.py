@@ -42,7 +42,9 @@ class StubContainer:
                     "provider": request.provider or "ollama",
                     "model": request.model or "llama3.2",
                     "api_key_set": True if (request.provider or "ollama") == "ollama" else bool(request.api_key),
-                    "openai_api_key_set": bool(request.api_key) if (request.provider or "ollama") == "openai" else False,
+                    "openai_api_key_set": bool(request.api_key)
+                    if (request.provider or "ollama") == "openai"
+                    else False,
                     "openrouter_api_key_set": bool(request.api_key) if request.provider == "openrouter" else False,
                     "ollama_api_key_set": True if (request.provider or "ollama") == "ollama" else False,
                     "show_hints": True if request.show_hints is None else request.show_hints,
@@ -63,7 +65,13 @@ class StubContainer:
                     "mode": "doctor",
                     "workspace_root": root,
                     "ok": True,
-                    "checks": [type("Check", (), {"name": "python", "status": "pass", "detail": "Python ok", "command": "python --version"})()],
+                    "checks": [
+                        type(
+                            "Check",
+                            (),
+                            {"name": "python", "status": "pass", "detail": "Python ok", "command": "python --version"},
+                        )()
+                    ],
                 },
             )()
 
@@ -75,7 +83,18 @@ class StubContainer:
                     "mode": "check",
                     "workspace_root": root,
                     "ok": True,
-                    "checks": [type("Check", (), {"name": "workspace", "status": "pass", "detail": "Workspace ok", "command": "unitra workspace validate"})()],
+                    "checks": [
+                        type(
+                            "Check",
+                            (),
+                            {
+                                "name": "workspace",
+                                "status": "pass",
+                                "detail": "Workspace ok",
+                                "command": "unitra workspace validate",
+                            },
+                        )()
+                    ],
                 },
             )()
 
@@ -86,7 +105,15 @@ class StubContainer:
         self.ai_generation = self.AiGeneration()
         self.doctor = self.Doctor()
         self.config = type("Config", (), {"ai_policy": cli_module.AiPolicy(), "ai_model": "llama3.2"})()
-        self.test_runner = type("Runner", (), {"run_tests": lambda self, request: type("RunResult", (), {"output": "FAILED", "returncode": 1, "coverage": None})()})()
+        self.test_runner = type(
+            "Runner",
+            (),
+            {
+                "run_tests": lambda self, request: type(
+                    "RunResult", (), {"output": "FAILED", "returncode": 1, "coverage": None}
+                )()
+            },
+        )()
 
 
 def test_cli_generate_json(monkeypatch):
@@ -123,7 +150,9 @@ def test_cli_settings_set_json(monkeypatch):
     monkeypatch.setattr(cli_module, "get_container", lambda: StubContainer())
     stdout = io.StringIO()
     with redirect_stdout(stdout):
-        exit_code = cli_module.main(["--json", "settings", "set", "--provider", "openrouter", "--model", "openai/gpt-5.2"])
+        exit_code = cli_module.main(
+            ["--json", "settings", "set", "--provider", "openrouter", "--model", "openai/gpt-5.2"]
+        )
     assert exit_code == 0
     payload = json.loads(stdout.getvalue())
     assert payload["result"]["provider"] == "openrouter"

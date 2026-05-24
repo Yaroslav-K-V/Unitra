@@ -55,7 +55,13 @@ class SaveSettingsRequest:
     provider: str = ""
     api_key: str = ""
     model: str = ""
+    # base_url is per-provider.  Sentinel meaning matches the repository layer:
+    #   None   → leave the saved URL untouched
+    #   ""     → clear any override (fall back to the default for the provider)
+    #   "http…" → store this URL as the override
+    base_url: Optional[str] = None
     show_hints: Optional[bool] = None
+    debug: Optional[bool] = None
     ai_policy: Optional[AiPolicy] = None
 
 
@@ -68,5 +74,7 @@ class SettingsResult:
     openai_api_key_set: bool = False
     openrouter_api_key_set: bool = False
     ollama_api_key_set: bool = False
+    base_url: str = ""  # currently-effective base URL for the selected provider
     show_hints: bool = True
+    debug: bool = False
     ai_policy: AiPolicy = field(default_factory=AiPolicy)

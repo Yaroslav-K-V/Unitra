@@ -67,16 +67,26 @@ def list_flows():
 
 @flow_library_bp.route("/api/flows", methods=["POST"])
 def write_flows():
+    from routes._errors import error_response
+
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict) or "flows" not in body:
-        return jsonify({"error": "expected {flows: [...], activeId?}"}), 400
+        return error_response(
+            "VALIDATION",
+            message="Request body must be an object with a 'flows' array.",
+            action="Send {flows: [...], activeId?: '...'}",
+        )
     flows = body.get("flows")
     if not isinstance(flows, list):
-        return jsonify({"error": "'flows' must be an array"}), 400
+        return error_response(
+            "VALIDATION",
+            message="'flows' field must be an array.",
+            action="Send flows as a JSON array of flow objects.",
+        )
     try:
         _validate_size(body)
     except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return error_response("PAYLOAD_TOO_LARGE", message=str(exc))
     with _LOCK:
         _write_library({"flows": flows, "activeId": body.get("activeId")})
     return jsonify({"ok": True, "count": min(len(flows), _CAP)})

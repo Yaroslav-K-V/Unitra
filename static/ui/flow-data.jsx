@@ -59,7 +59,7 @@ function makeSampleWorkflow() {
       N('n2', 'source.repo',      460, 360, { workspace:'payments-service', scope:'src/payments/**' }, 'payments-service · src/'),
       N('n3', 'process.parse',    760, 360, { include:'public functions' }, 'Parse AST'),
       N('n4', 'process.draft',   1020, 240, { strategy:'one-per-function', edgeCases:true }, 'Draft tests'),
-      N('n5', 'process.ai',      1020, 460, { provider:'OpenAI', model:'gpt-4o-mini', budget:32000 }, 'AI complete'),
+      N('n5', 'process.ai',      1020, 460, { provider:'OpenAI', model:'gpt-5.4-mini', budget:32000 }, 'AI complete'),
       N('n6', 'output.run',      1320, 360, { managed:true, parallel:4 }, 'Run pytest'),
       N('n7', 'branch.gate',     1620, 360, { onFail:'repair' }, 'Pass / Fail gate'),
       N('n8', 'process.repair',  1900, 480, { attempts:2 }, 'Repair failures'),

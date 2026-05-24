@@ -1,11 +1,13 @@
 from src.parser import parse_functions, parse_classes
 
+
 def test_simple_function():
     code = "def add(a, b): return a +b"
     functions = parse_functions(code)
     assert len(functions) == 1
     assert functions[0].name == "add"
     assert functions[0].args == ["a", "b"]
+
 
 def test_function_with_default():
     code = "def greet(name='World'): pass"

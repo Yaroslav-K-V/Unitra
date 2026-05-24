@@ -7,6 +7,7 @@ const DEFAULT_TWEAKS_V2 = /*EDITMODE-BEGIN*/{
   "resultStyle": "classic",
   "useAI": true,
   "hints": true,
+  "debug": false,
   "theme": "light",
   "brandBubble": true,
   "accent": "terracotta",
@@ -51,6 +52,7 @@ function AppV2() {
   const [theme, setTheme] = React.useState(init.theme);
   const [useAI, setUseAI] = React.useState(init.useAI);
   const [hints, setHints] = React.useState(init.hints);
+  const [debug, setDebug] = React.useState(init.debug || false);
   const [resultStyle, setResultStyle] = React.useState(init.resultStyle);
   const [brandBubble, setBrandBubble] = React.useState(init.brandBubble);
   const [accent, setAccent] = React.useState(init.accent || 'terracotta');
@@ -79,9 +81,9 @@ function AppV2() {
   };
 
   React.useEffect(() => {
-    const s = { screen, theme, useAI, hints, resultStyle, brandBubble, consoleView, accent, density };
+    const s = { screen, theme, useAI, hints, debug, resultStyle, brandBubble, consoleView, accent, density };
     localStorage.setItem(LS_KEY_V2, JSON.stringify(s));
-  }, [screen, theme, useAI, hints, resultStyle, brandBubble, consoleView, accent, density]);
+  }, [screen, theme, useAI, hints, debug, resultStyle, brandBubble, consoleView, accent, density]);
 
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -171,6 +173,8 @@ function AppV2() {
           onToggleAI={() => { const v = !useAI; setUseAI(v); persistEdit({ useAI: v }); }}
           hints={hints}
           onToggleHints={() => { const v = !hints; setHints(v); persistEdit({ hints: v }); }}
+          debug={debug}
+          onToggleDebug={() => { const v = !debug; setDebug(v); persistEdit({ debug: v }); }}
           accent={accent}
           onAccent={v => { setAccent(v); persistEdit({ accent: v }); }}
           density={density}

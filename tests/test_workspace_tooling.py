@@ -32,15 +32,34 @@ from src.parser import parse_classes, parse_functions
 from src.serializers import serialize_run_history_record
 
 
-SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".tox", "dist", "build", ".mypy_cache", ".pytest_cache"}
+SKIP_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "node_modules",
+    ".tox",
+    "dist",
+    "build",
+    ".mypy_cache",
+    ".pytest_cache",
+}
 
 
 class StubTestRunner:
     def run_tests(self, request):
-        return RunResult(output="FAILED tests/unit/test_math.py::test_divide - ValueError: Cannot divide by zero", returncode=1, coverage="91%")
+        return RunResult(
+            output="FAILED tests/unit/test_math.py::test_divide - ValueError: Cannot divide by zero",
+            returncode=1,
+            coverage="91%",
+        )
 
     def run_multiple(self, modules, work_dir):
-        return RunResult(output="FAILED tests/unit/test_math.py::test_divide - ValueError: Cannot divide by zero", returncode=1, coverage="91%")
+        return RunResult(
+            output="FAILED tests/unit/test_math.py::test_divide - ValueError: Cannot divide by zero",
+            returncode=1,
+            coverage="91%",
+        )
 
 
 class StubAiRunner:
@@ -55,13 +74,15 @@ class StubAiRunner:
 
     def repair_with_overrides(self, context, **kwargs):
         self.repair_calls.append({"context": context, **kwargs})
-        return [{
-            "action": "update_test_expectation",
-            "test_name": (context.get("failure_tests") or [""])[0],
-            "reason": "Generated expectation does not match observed behavior.",
-            "details": "Review the assertion before applying.",
-            "confidence": 0.8,
-        }]
+        return [
+            {
+                "action": "update_test_expectation",
+                "test_name": (context.get("failure_tests") or [""])[0],
+                "reason": "Generated expectation does not match observed behavior.",
+                "details": "Review the assertion before applying.",
+                "confidence": 0.8,
+            }
+        ]
 
 
 class PassingTestRunner:
@@ -164,11 +185,7 @@ def test_build_source_binding_preamble_includes_top_level_app_assignments(tmp_pa
     root, workspace_repo, _, _ = _make_workspace(tmp_path)
     source_path = os.path.join(str(root), "pkg", "api.py")
     source_code = (
-        "from fastapi import FastAPI\n\n"
-        "app = FastAPI()\n\n"
-        "@app.get('/')\n"
-        "def health():\n"
-        "    return {'ok': True}\n"
+        "from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get('/')\ndef health():\n    return {'ok': True}\n"
     )
     with open(source_path, "w", encoding="utf-8") as handle:
         handle.write(source_code)
@@ -355,8 +372,7 @@ def test_workspace_written_tests_bind_invalid_source_filename(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
     (root / "1.py").write_text(
-        "def add(a: int, b: int) -> int:\n"
-        "    return a + b\n",
+        "def add(a: int, b: int) -> int:\n    return a + b\n",
         encoding="utf-8",
     )
     workspace_repo = WorkspaceRepository(str(root))
@@ -401,13 +417,15 @@ def test_workspace_run_tests_uses_current_python_module_pytest(tmp_path, monkeyp
     captured = {}
 
     def fake_run(args, capture_output, text, cwd, timeout):
-        captured.update({
-            "args": args,
-            "capture_output": capture_output,
-            "text": text,
-            "cwd": cwd,
-            "timeout": timeout,
-        })
+        captured.update(
+            {
+                "args": args,
+                "capture_output": capture_output,
+                "text": text,
+                "cwd": cwd,
+                "timeout": timeout,
+            }
+        )
         return subprocess.CompletedProcess(args, 0, stdout="TOTAL 1 1 100%\n", stderr="")
 
     import src.application.workspace_services as workspace_services_module
@@ -431,9 +449,7 @@ def test_source_binding_binds_classes_but_not_methods(tmp_path):
     root.mkdir()
     source = root / "user_module.py"
     source.write_text(
-        "class User:\n"
-        "    def greet(self):\n"
-        "        return 'hello'\n",
+        "class User:\n    def greet(self):\n        return 'hello'\n",
         encoding="utf-8",
     )
     workspace_repo = WorkspaceRepository(str(root))
@@ -514,7 +530,7 @@ def test_job_service_generate_preview_and_fix_failures(tmp_path):
     target_file = fixed.written_files[0].test_path
     content = open(target_file, encoding="utf-8").read()
     divide_start = content.index("def test_divide_parametrize")
-    divide_chunk = content[max(0, divide_start - 120):]
+    divide_chunk = content[max(0, divide_start - 120) :]
     assert "# Managed by Unitra" in content
     assert USER_BLOCK_BEGIN in content
     assert "Avoid zero values for divisor-like parameters." in content
@@ -850,7 +866,7 @@ def test_local_failure_fix_updates_wrong_exception_type():
 def test_local_failure_fix_removes_failed_parametrize_rows():
     content = (
         "import pytest\n\n"
-        "@pytest.mark.parametrize(\"a, b, expected\", [\n"
+        '@pytest.mark.parametrize("a, b, expected", [\n'
         "    (0.0, 0.0, 0.0),\n"
         "    (None, 1.0, pytest.approx(1.0)),\n"
         "    ('', '', pytest.raises(TypeError)),\n"
@@ -878,14 +894,12 @@ def test_local_failure_fix_removes_failed_parametrize_rows():
 
 
 def test_local_failure_fix_updates_simple_assertion_actual_literal():
-    content = (
-        "def test_hello_world_basic():\n"
-        "    result = hello_world()\n"
-        "    assert result == 'Hello, World!'\n"
-    )
+    content = "def test_hello_world_basic():\n    result = hello_world()\n    assert result == 'Hello, World!'\n"
     failure = FailureAnalysisArtifact(
         test_path="tests/unit/test_1.py",
-        failures=["FAILED tests/unit/test_1.py::test_hello_world_basic - AssertionError: assert None == 'Hello, World!'"],
+        failures=[
+            "FAILED tests/unit/test_1.py::test_hello_world_basic - AssertionError: assert None == 'Hello, World!'"
+        ],
         recommendations=[],
         failure_tests=["test_hello_world_basic"],
         run_output="AssertionError: assert None == 'Hello, World!'",
@@ -903,7 +917,7 @@ def test_llm_fallback_context_is_budgeted_to_failing_tests(tmp_path):
     generated = (
         "# Managed by Unitra. Do not edit generated sections by hand.\n\n"
         "def test_add_basic():\n    result = add(1.0, 1.0)\n    assert result is not None\n\n"
-        "@pytest.mark.parametrize(\"a, b\", [(0.0, 0.0), (-1.0, -1.0), (1000000.0, 1000000.0)])\n"
+        '@pytest.mark.parametrize("a, b", [(0.0, 0.0), (-1.0, -1.0), (1000000.0, 1000000.0)])\n'
         "def test_divide_parametrize(a, b):\n    result = divide(a, b)\n    assert result is not None\n\n"
         f"{USER_BLOCK_BEGIN}\n"
         "def test_custom():\n    assert True\n"
@@ -911,7 +925,17 @@ def test_llm_fallback_context_is_budgeted_to_failing_tests(tmp_path):
     )
     failure = orchestrator.analyze_failures(
         "FAILED tests/unit/pkg/test_math_utils.py::test_divide_parametrize[0.0-0.0] - ValueError: Cannot divide by zero",
-        [type("Plan", (), {"source_path": os.path.join(str(root), "pkg", "math_utils.py"), "test_path": "tests/unit/pkg/test_math_utils.py", "generated_content": generated})()],
+        [
+            type(
+                "Plan",
+                (),
+                {
+                    "source_path": os.path.join(str(root), "pkg", "math_utils.py"),
+                    "test_path": "tests/unit/pkg/test_math_utils.py",
+                    "generated_content": generated,
+                },
+            )()
+        ],
         workspace,
         AgentProfile(name="tight", model="gpt-5.4-mini", input_token_budget=120, output_token_budget=80),
     )[0]
@@ -930,7 +954,7 @@ def test_llm_fallback_context_handles_tiny_budget_without_hanging(tmp_path):
     generated = (
         "# Managed by Unitra. Do not edit generated sections by hand.\n\n"
         "def test_add_basic():\n    result = add(1.0, 1.0)\n    assert result is not None\n\n"
-        "@pytest.mark.parametrize(\"a, b\", [(0.0, 0.0), (-1.0, -1.0), (1000000.0, 1000000.0)])\n"
+        '@pytest.mark.parametrize("a, b", [(0.0, 0.0), (-1.0, -1.0), (1000000.0, 1000000.0)])\n'
         "def test_divide_parametrize(a, b):\n    result = divide(a, b)\n    assert result is not None\n\n"
         f"{USER_BLOCK_BEGIN}\n"
         "def test_custom():\n    assert True\n"
@@ -938,7 +962,17 @@ def test_llm_fallback_context_handles_tiny_budget_without_hanging(tmp_path):
     )
     failure = orchestrator.analyze_failures(
         "FAILED tests/unit/pkg/test_math_utils.py::test_divide_parametrize[0.0-0.0] - ValueError: Cannot divide by zero",
-        [type("Plan", (), {"source_path": os.path.join(str(root), "pkg", "math_utils.py"), "test_path": "tests/unit/pkg/test_math_utils.py", "generated_content": generated})()],
+        [
+            type(
+                "Plan",
+                (),
+                {
+                    "source_path": os.path.join(str(root), "pkg", "math_utils.py"),
+                    "test_path": "tests/unit/pkg/test_math_utils.py",
+                    "generated_content": generated,
+                },
+            )()
+        ],
         workspace,
         AgentProfile(name="tiny", model="gpt-5.4-mini", input_token_budget=32, output_token_budget=80),
     )[0]
@@ -1000,8 +1034,7 @@ def test_generated_workspace_runs_pass_modules_separately(tmp_path):
     root, workspace_repo, job_repo, agent_repo = _make_workspace(tmp_path)
     other_source = root / "pkg" / "other_utils.py"
     other_source.write_text(
-        "def divide(a: float, b: float) -> float:\n"
-        "    return a / b\n",
+        "def divide(a: float, b: float) -> float:\n    return a / b\n",
         encoding="utf-8",
     )
 

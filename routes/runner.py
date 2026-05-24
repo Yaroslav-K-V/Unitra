@@ -6,15 +6,24 @@ from flask import Blueprint, jsonify, request
 from src.application.exceptions import DependencyError, ValidationError
 from src.application.models import RunTestsRequest
 from src.container import get_container
+from routes._limiter import limiter
 
 # Reject these as work_dir for `pytest`. Conservative list: unambiguously-system
 # roots. We don't block all of `/var` or `/usr` because tmpdirs (e.g. macOS
 # /var/folders/...) and /usr/local/... contain legitimate project locations.
 _FORBIDDEN_PREFIXES = (
-    "/etc", "/bin", "/sbin", "/boot",
-    "/proc", "/sys", "/dev",
-    "/private/etc", "/private/sbin",
-    "/System", "/usr/bin", "/usr/sbin",
+    "/etc",
+    "/bin",
+    "/sbin",
+    "/boot",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/private/etc",
+    "/private/sbin",
+    "/System",
+    "/usr/bin",
+    "/usr/sbin",
     "C:\\Windows\\System32",
 )
 
@@ -39,6 +48,7 @@ def _safe_workdir(raw: str) -> str:
         if norm == bad or norm.startswith(bad + os.sep):
             raise ValidationError(f"source_folder is in a protected system path: {bad}")
     return resolved
+
 
 log = logging.getLogger(__name__)
 
@@ -96,6 +106,7 @@ def recent_add():
 
 
 @runner_bp.route("/run-tests", methods=["POST"])
+@limiter.limit("20 per minute")
 def run_tests():
     body = request.get_json()
     test_code = body.get("test_code", "")
@@ -120,6 +131,10 @@ def run_tests():
         log.warning("run-tests: timed out — %s", exc)
         return jsonify({"error": str(exc)}), 408
     status = "PASS" if getattr(result, "returncode", 1) == 0 else "FAIL"
-    log.info("run-tests: %s (returncode=%s coverage=%s)", status,
-             getattr(result, "returncode", "?"), getattr(result, "coverage", "?"))
+    log.info(
+        "run-tests: %s (returncode=%s coverage=%s)",
+        status,
+        getattr(result, "returncode", "?"),
+        getattr(result, "coverage", "?"),
+    )
     return jsonify(result.__dict__)

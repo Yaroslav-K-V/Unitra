@@ -4,6 +4,7 @@ from src.parser import parse_functions, parse_classes
 
 # ── parse_functions ───────────────────────────────────────────────────────────
 
+
 def test_multiple_functions():
     code = "def a(): pass\ndef b(): pass\ndef c(): pass"
     funcs = parse_functions(code)
@@ -73,6 +74,7 @@ def test_is_method_false_for_top_level():
 
 
 # ── parse_classes ─────────────────────────────────────────────────────────────
+
 
 def test_class_no_init():
     """Class without __init__ has empty constructor_args."""

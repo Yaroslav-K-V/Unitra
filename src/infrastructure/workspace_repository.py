@@ -59,72 +59,78 @@ class WorkspaceRepository:
 
     def save_config(self, config: WorkspaceConfig) -> None:
         os.makedirs(self.unitra_dir, exist_ok=True)
-        text = dumps({
-            "workspace": {
-                "root_path": config.root_path,
-                "source_include": config.source_include,
-                "source_exclude": config.source_exclude,
-            },
-            "output": {
-                "test_root": config.test_root,
-                "test_path_strategy": config.test_path_strategy,
-                "naming_strategy": config.naming_strategy,
-            },
-            "run": {
-                "preferred_pytest_args": config.preferred_pytest_args,
-            },
-            "agent": {
-                "selected_profile": config.selected_agent_profile,
-            },
-            "ai_policy": config.ai_policy.to_dict(),
-            "ai_backend": {
-                "provider": self._normalize_provider(config.ai_backend.provider),
-                "model": config.ai_backend.model,
-                "base_url": config.ai_backend.base_url,
-            },
-            "generators": {
-                "custom": list(config.custom_generators),
-            },
-            "cache": {
-                "dir": config.cache_dir,
-            },
-        })
+        text = dumps(
+            {
+                "workspace": {
+                    "root_path": config.root_path,
+                    "source_include": config.source_include,
+                    "source_exclude": config.source_exclude,
+                },
+                "output": {
+                    "test_root": config.test_root,
+                    "test_path_strategy": config.test_path_strategy,
+                    "naming_strategy": config.naming_strategy,
+                },
+                "run": {
+                    "preferred_pytest_args": config.preferred_pytest_args,
+                },
+                "agent": {
+                    "selected_profile": config.selected_agent_profile,
+                },
+                "ai_policy": config.ai_policy.to_dict(),
+                "ai_backend": {
+                    "provider": self._normalize_provider(config.ai_backend.provider),
+                    "model": config.ai_backend.model,
+                    "base_url": config.ai_backend.base_url,
+                },
+                "generators": {
+                    "custom": list(config.custom_generators),
+                },
+                "cache": {
+                    "dir": config.cache_dir,
+                },
+            }
+        )
         self._write(self.config_path, text)
 
     def save_ai_policy(self, ai_policy: WorkspaceAiPolicy) -> WorkspaceAiPolicy:
         config = self.load_config()
-        self.save_config(WorkspaceConfig(
-            root_path=config.root_path,
-            source_include=config.source_include,
-            source_exclude=config.source_exclude,
-            test_root=config.test_root,
-            test_path_strategy=config.test_path_strategy,
-            naming_strategy=config.naming_strategy,
-            preferred_pytest_args=config.preferred_pytest_args,
-            selected_agent_profile=config.selected_agent_profile,
-            ai_policy=ai_policy,
-            ai_backend=config.ai_backend,
-            custom_generators=config.custom_generators,
-            cache_dir=config.cache_dir,
-        ))
+        self.save_config(
+            WorkspaceConfig(
+                root_path=config.root_path,
+                source_include=config.source_include,
+                source_exclude=config.source_exclude,
+                test_root=config.test_root,
+                test_path_strategy=config.test_path_strategy,
+                naming_strategy=config.naming_strategy,
+                preferred_pytest_args=config.preferred_pytest_args,
+                selected_agent_profile=config.selected_agent_profile,
+                ai_policy=ai_policy,
+                ai_backend=config.ai_backend,
+                custom_generators=config.custom_generators,
+                cache_dir=config.cache_dir,
+            )
+        )
         return ai_policy
 
     def save_ai_backend(self, ai_backend: AiBackendConfig) -> AiBackendConfig:
         config = self.load_config()
-        self.save_config(WorkspaceConfig(
-            root_path=config.root_path,
-            source_include=config.source_include,
-            source_exclude=config.source_exclude,
-            test_root=config.test_root,
-            test_path_strategy=config.test_path_strategy,
-            naming_strategy=config.naming_strategy,
-            preferred_pytest_args=config.preferred_pytest_args,
-            selected_agent_profile=config.selected_agent_profile,
-            ai_policy=config.ai_policy,
-            ai_backend=ai_backend,
-            custom_generators=config.custom_generators,
-            cache_dir=config.cache_dir,
-        ))
+        self.save_config(
+            WorkspaceConfig(
+                root_path=config.root_path,
+                source_include=config.source_include,
+                source_exclude=config.source_exclude,
+                test_root=config.test_root,
+                test_path_strategy=config.test_path_strategy,
+                naming_strategy=config.naming_strategy,
+                preferred_pytest_args=config.preferred_pytest_args,
+                selected_agent_profile=config.selected_agent_profile,
+                ai_policy=config.ai_policy,
+                ai_backend=ai_backend,
+                custom_generators=config.custom_generators,
+                cache_dir=config.cache_dir,
+            )
+        )
         return ai_backend
 
     @staticmethod
@@ -137,20 +143,12 @@ class WorkspaceRepository:
     def list_job_names(self) -> List[str]:
         if not os.path.isdir(self.jobs_dir):
             return []
-        return sorted(
-            filename[:-5]
-            for filename in os.listdir(self.jobs_dir)
-            if filename.endswith(".toml")
-        )
+        return sorted(filename[:-5] for filename in os.listdir(self.jobs_dir) if filename.endswith(".toml"))
 
     def list_agent_profile_names(self) -> List[str]:
         if not os.path.isdir(self.agents_dir):
             return []
-        return sorted(
-            filename[:-5]
-            for filename in os.listdir(self.agents_dir)
-            if filename.endswith(".toml")
-        )
+        return sorted(filename[:-5] for filename in os.listdir(self.agents_dir) if filename.endswith(".toml"))
 
     def list_recent_run_ids(self, limit: int = 10) -> List[str]:
         if not os.path.isdir(self.runs_dir):

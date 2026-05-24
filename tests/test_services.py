@@ -78,7 +78,10 @@ class InMemoryRecentRepo:
 
 
 class StubSettingsRepo:
-    def save(self, provider="", api_key="", model="", show_hints=None, ai_policy=None):
+    def __init__(self):
+        self._state = {}
+
+    def save(self, provider="", api_key="", model="", base_url="", show_hints=None, debug=None, ai_policy=None):
         payload = {"AI_PROVIDER": provider or "ollama"}
         if api_key:
             if provider == "openrouter":
@@ -90,8 +93,18 @@ class StubSettingsRepo:
                 payload["API_KEY"] = api_key
         if model:
             payload["OPENAI_MODEL"] = model
+        if base_url:
+            payload["ACTIVE_BASE_URL"] = base_url
         payload["SHOW_HINTS"] = "1" if show_hints is not False else "0"
+        payload["DEBUG"] = "1" if debug else "0"
+        # Persist across load/save calls in tests that exercise round-trips.
+        self._state.update(payload)
         return payload
+
+    def load(self):
+        # Default to ollama (no credentials required) so save_settings validation
+        # for new tests doesn't trip when no provider has been saved yet.
+        return self._state or {"AI_PROVIDER": "ollama"}
 
 
 def test_generation_service_from_code():
@@ -227,7 +240,9 @@ def test_settings_repository_uses_json_for_preferences_and_env_for_secret(tmp_pa
 
 
 def test_settings_repository_defaults_to_ollama_without_key(tmp_path):
-    repo = EnvSettingsRepository(str(tmp_path / ".env"), default_model="llama3.2", settings_path=str(tmp_path / "settings.json"))
+    repo = EnvSettingsRepository(
+        str(tmp_path / ".env"), default_model="llama3.2", settings_path=str(tmp_path / "settings.json")
+    )
 
     loaded = repo.load()
 
@@ -270,14 +285,16 @@ def test_agent_ai_runner_passes_effective_config(monkeypatch, tmp_path):
     captured = {}
 
     def fake_run_agent(source_code, provider="", model="", temperature=None, max_context=None, base_url=""):
-        captured.update({
-            "source_code": source_code,
-            "provider": provider,
-            "model": model,
-            "temperature": temperature,
-            "max_context": max_context,
-            "base_url": base_url,
-        })
+        captured.update(
+            {
+                "source_code": source_code,
+                "provider": provider,
+                "model": model,
+                "temperature": temperature,
+                "max_context": max_context,
+                "base_url": base_url,
+            }
+        )
         return "ok"
 
     monkeypatch.setattr(ai_runner_module, "run_agent", fake_run_agent)
@@ -306,14 +323,16 @@ def test_agent_ai_runner_repair_parses_structured_suggestions(monkeypatch, tmp_p
     captured = {}
 
     def fake_run_repair_agent(context, provider="", model="", temperature=None, max_context=None, base_url=""):
-        captured.update({
-            "context": context,
-            "provider": provider,
-            "model": model,
-            "temperature": temperature,
-            "max_context": max_context,
-            "base_url": base_url,
-        })
+        captured.update(
+            {
+                "context": context,
+                "provider": provider,
+                "model": model,
+                "temperature": temperature,
+                "max_context": max_context,
+                "base_url": base_url,
+            }
+        )
         return '{"suggestions": [{"action": "remove_edge_case", "reason": "bad edge"}]}'
 
     monkeypatch.setattr(ai_runner_module, "run_repair_agent", fake_run_repair_agent)

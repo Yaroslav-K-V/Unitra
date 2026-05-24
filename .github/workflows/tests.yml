@@ -36,6 +36,10 @@ jobs:
             tests: >-
               tests/test_cli_workspace.py
               tests/test_routes_refactor.py
+              tests/test_new_routes.py
+              tests/test_e2e_flows.py
+              tests/test_observability.py
+              tests/test_prompt_quality.py
               tests/test_workspace_tooling.py
           - id: cli-and-tui
             label: CLI and TUI Tests

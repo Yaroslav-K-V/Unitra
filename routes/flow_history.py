@@ -15,7 +15,6 @@ from typing import Any, Dict, List
 
 from flask import Blueprint, current_app, jsonify, request
 
-from src.application.exceptions import ValidationError
 
 log = logging.getLogger(__name__)
 flow_history_bp = Blueprint("flow_history", __name__)
@@ -56,16 +55,25 @@ def list_runs():
 
 @flow_history_bp.route("/api/flow-runs", methods=["POST"])
 def append_run():
+    from routes._errors import error_response
+
     body = request.get_json(silent=True) or {}
     record = body.get("record")
     if not isinstance(record, dict):
-        return jsonify({"error": "expected JSON body with 'record' object"}), 400
+        return error_response(
+            "VALIDATION",
+            message="Expected JSON body with a 'record' object.",
+            action="Send {record: {...}}",
+        )
     record = dict(record)
     record.setdefault("ts", int(time.time() * 1000))
-    record.setdefault("id", f"r{int(time.time()*1000):x}")
+    record.setdefault("id", f"r{int(time.time() * 1000):x}")
     # Trim attacker-controlled bloat — record itself can be at most 64 KB.
     if len(json.dumps(record)) > 64_000:
-        raise ValidationError("run record too large (>64KB)")
+        return error_response(
+            "PAYLOAD_TOO_LARGE",
+            message=f"Run record too large ({len(json.dumps(record))} > 64000 bytes).",
+        )
     with _LOCK:
         runs = _read_runs()
         runs.append(record)

@@ -51,10 +51,13 @@ class SubprocessTestExecutor:
 
     @staticmethod
     def _module_available(module_name: str) -> bool:
-        return subprocess.run(
-            [sys.executable, "-m", module_name, "--version"],
-            capture_output=True,
-        ).returncode == 0
+        return (
+            subprocess.run(
+                [sys.executable, "-m", module_name, "--version"],
+                capture_output=True,
+            ).returncode
+            == 0
+        )
 
     def _run_pytest(self, test_paths: list[str], work_dir: Optional[str]) -> RunResult:
         has_cov = self._module_available("coverage")

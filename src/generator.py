@@ -4,12 +4,12 @@ from src.parser import FunctionInfo, ClassInfo
 
 # Maps type annotation to edge case values for parametrize tests
 _EDGE_CASES = {
-    "int":   ["0", "-1", "1000"],
+    "int": ["0", "-1", "1000"],
     "float": ["0.0", "-1.0", "1e6"],
-    "str":   ['""', '"a"', '"x" * 100'],
-    "list":  ["[]", "[None]"],
-    "dict":  ["{}"],
-    "bool":  ["True", "False"],
+    "str": ['""', '"a"', '"x" * 100'],
+    "list": ["[]", "[None]"],
+    "dict": ["{}"],
+    "bool": ["True", "False"],
 }
 
 # Maps type annotation to a sensible default value
@@ -109,7 +109,7 @@ def generate_class_tests(classes: List[ClassInfo]) -> str:
         lines.append(f"\n# --- {cls.name} ---\n")
         lines.append(f"def test_{cls.name.lower()}_init():")
         lines.append(f"    obj = {ctor_call}")
-        lines.append( "    assert obj is not None")
+        lines.append("    assert obj is not None")
         lines.append("")
 
         for method in cls.methods:

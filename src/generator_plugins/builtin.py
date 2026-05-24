@@ -150,18 +150,22 @@ class DjangoGenerator:
             lines.append("pytestmark = pytest.mark.django_db")
             lines.append("")
             for item in model_classes:
-                lines.extend([
-                    f"def test_{item.name.lower()}_model_metadata():",
-                    f"    assert {item.name}._meta.model_name == {item.name.lower()!r}",
-                    f"    assert {item.name}._meta.app_label",
-                    "",
-                ])
+                lines.extend(
+                    [
+                        f"def test_{item.name.lower()}_model_metadata():",
+                        f"    assert {item.name}._meta.model_name == {item.name.lower()!r}",
+                        f"    assert {item.name}._meta.app_label",
+                        "",
+                    ]
+                )
         else:
-            lines.extend([
-                "def test_django_module_imports():",
-                "    assert True  # Replace with app-specific Django assertions.",
-                "",
-            ])
+            lines.extend(
+                [
+                    "def test_django_module_imports():",
+                    "    assert True  # Replace with app-specific Django assertions.",
+                    "",
+                ]
+            )
         return GeneratedTestSuite(
             test_code="\n".join(lines).strip() + "\n",
             generator_name=self.name,
@@ -202,13 +206,15 @@ class PydanticDataclassGenerator:
                     field_annotations or item.constructor_annotations,
                     list(field_annotations) or item.constructor_args,
                 )
-                lines.extend([
-                    f"def test_{item.name.lower()}_model_roundtrip():",
-                    f"    payload = {{{', '.join(f'{key!r}: {value}' for key, value in payload.items())}}}",
-                    f"    instance = {item.name}.model_validate(payload)",
-                    "    assert instance.model_dump()",
-                    "",
-                ])
+                lines.extend(
+                    [
+                        f"def test_{item.name.lower()}_model_roundtrip():",
+                        f"    payload = {{{', '.join(f'{key!r}: {value}' for key, value in payload.items())}}}",
+                        f"    instance = {item.name}.model_validate(payload)",
+                        "    assert instance.model_dump()",
+                        "",
+                    ]
+                )
                 emitted = True
             elif any(decorator.endswith("dataclass") for decorator in decorators):
                 field_annotations = dict(context.class_fields.get(item.name, {}))
@@ -221,19 +227,23 @@ class PydanticDataclassGenerator:
                     if payload
                     else f"    instance = {item.name}()"
                 )
-                lines.extend([
-                    f"def test_{item.name.lower()}_dataclass_instantiation():",
-                    instance_line,
-                    f"    assert isinstance(instance, {item.name})",
-                    "",
-                ])
+                lines.extend(
+                    [
+                        f"def test_{item.name.lower()}_dataclass_instantiation():",
+                        instance_line,
+                        f"    assert isinstance(instance, {item.name})",
+                        "",
+                    ]
+                )
                 emitted = True
         if not emitted:
-            lines.extend([
-                "def test_schema_module_smoke():",
-                "    assert True  # Add schema-specific validation cases here.",
-                "",
-            ])
+            lines.extend(
+                [
+                    "def test_schema_module_smoke():",
+                    "    assert True  # Add schema-specific validation cases here.",
+                    "",
+                ]
+            )
         return GeneratedTestSuite(
             test_code="\n".join(lines).strip() + "\n",
             generator_name=self.name,
@@ -258,11 +268,7 @@ class DataScienceGenerator:
         roots = set(context.import_roots)
         if "pandas" in roots or "polars" in roots:
             return self.priority
-        if any(
-            "DataFrame" in annotation
-            for func in context.functions
-            for annotation in func.arg_annotations.values()
-        ):
+        if any("DataFrame" in annotation for func in context.functions for annotation in func.arg_annotations.values()):
             return self.priority - 5
         return 0
 
@@ -288,20 +294,24 @@ class DataScienceGenerator:
                     arg_values.append(frame_expr)
                 else:
                     arg_values.append(default_for_annotation(annotation))
-            lines.extend([
-                f"def test_{func.name}_dataframe_pipeline():",
-                f"    result = {func.name}({', '.join(arg_values)})",
-                f"    assert isinstance(result, {expected_type}) or result is not None",
-                "",
-            ])
+            lines.extend(
+                [
+                    f"def test_{func.name}_dataframe_pipeline():",
+                    f"    result = {func.name}({', '.join(arg_values)})",
+                    f"    assert isinstance(result, {expected_type}) or result is not None",
+                    "",
+                ]
+            )
             emitted = True
         if not emitted:
-            lines.extend([
-                "def test_dataframe_module_smoke():",
-                f"    frame = {frame_expr}",
-                "    assert frame is not None",
-                "",
-            ])
+            lines.extend(
+                [
+                    "def test_dataframe_module_smoke():",
+                    f"    frame = {frame_expr}",
+                    "    assert frame is not None",
+                    "",
+                ]
+            )
         return GeneratedTestSuite(
             test_code="\n".join(lines).strip() + "\n",
             generator_name=self.name,

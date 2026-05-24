@@ -32,7 +32,7 @@ function makePRManagedTemplate() {
       { id:'n1', type:'trigger.push',     x:200,  y:360, name:'On git push',   config:{ branch:'feature/*' }, state:'idle', output:null },
       { id:'n2', type:'source.git',       x:460,  y:360, name:'Changed files', config:{ vs:'main' }, state:'idle', output:null },
       { id:'n3', type:'process.parse',    x:740,  y:360, name:'Parse AST',     config:{ include:'public functions' }, state:'idle', output:null },
-      { id:'n4', type:'process.ai',       x:1020, y:360, name:'AI complete',    config:{ provider:'OpenAI', model:'gpt-4o-mini', budget:32000 }, state:'idle', output:null },
+      { id:'n4', type:'process.ai',       x:1020, y:360, name:'AI complete',    config:{ provider:'OpenAI', model:'gpt-5.4-mini', budget:32000 }, state:'idle', output:null },
       { id:'n5', type:'output.review',    x:1300, y:240, name:'Open Review',    config:{}, state:'idle', output:null },
       { id:'n6', type:'output.write',     x:1300, y:480, name:'Write managed', config:{ path:'tests/_managed/', approve:true }, state:'idle', output:null },
     ],
@@ -55,7 +55,7 @@ function makeCoverageWatchTemplate() {
       { id:'n3', type:'output.run',       x:740,  y:360, name:'Run pytest',     config:{ managed:true, args:'--cov=src' }, state:'idle', output:null },
       { id:'n4', type:'branch.coverage',  x:1020, y:360, name:'Coverage ≥ 75%', config:{ threshold:'75%' }, state:'idle', output:null },
       { id:'n5', type:'output.notify',    x:1300, y:240, name:'All good',        config:{}, state:'idle', output:null },
-      { id:'n6', type:'process.ai',       x:1300, y:480, name:'AI fill gaps',   config:{ provider:'OpenAI', model:'gpt-4o-mini' }, state:'idle', output:null },
+      { id:'n6', type:'process.ai',       x:1300, y:480, name:'AI fill gaps',   config:{ provider:'OpenAI', model:'gpt-5.4-mini' }, state:'idle', output:null },
       { id:'n7', type:'output.write',     x:1580, y:480, name:'Write new tests',config:{ path:'tests/_managed/', approve:true }, state:'idle', output:null },
     ],
     edges: [

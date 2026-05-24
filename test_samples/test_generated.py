@@ -84,7 +84,7 @@ def test_calculator_add(a, b, expected):
         (5, 3, 2),
         (-2, -3, 1),
         (1.5, 0.5, 1.0),
-        (-10**18, 10**18, -2 * 10**18),
+        (-(10**18), 10**18, -2 * 10**18),
     ],
 )
 def test_calculator_subtract(a, b, expected):

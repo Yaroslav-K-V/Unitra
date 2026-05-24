@@ -20,20 +20,22 @@ class AgentProfileRepository:
     def save(self, profile: AgentProfile) -> AgentProfile:
         os.makedirs(self.agents_dir, exist_ok=True)
         path = os.path.join(self.agents_dir, f"{profile.name}.toml")
-        content = dumps({
-            "profile": {
-                "name": profile.name,
-                "model": profile.model,
-                "system_prompt_addition": profile.system_prompt_addition,
-                "roles_enabled": profile.roles_enabled,
-                "max_context": profile.max_context,
-                "input_token_budget": profile.input_token_budget,
-                "output_token_budget": profile.output_token_budget,
-                "temperature": profile.temperature,
-                "write_enabled": profile.write_enabled,
-                "failure_mode": profile.failure_mode,
+        content = dumps(
+            {
+                "profile": {
+                    "name": profile.name,
+                    "model": profile.model,
+                    "system_prompt_addition": profile.system_prompt_addition,
+                    "roles_enabled": profile.roles_enabled,
+                    "max_context": profile.max_context,
+                    "input_token_budget": profile.input_token_budget,
+                    "output_token_budget": profile.output_token_budget,
+                    "temperature": profile.temperature,
+                    "write_enabled": profile.write_enabled,
+                    "failure_mode": profile.failure_mode,
+                }
             }
-        })
+        )
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(content)
         return profile

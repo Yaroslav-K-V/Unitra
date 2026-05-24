@@ -9,6 +9,7 @@ from src.application.ai_policy import AiPolicy
 try:
     from dotenv import dotenv_values, load_dotenv
 except ImportError:  # pragma: no cover - fallback for limited test environments
+
     def load_dotenv():
         return False
 
@@ -63,11 +64,7 @@ def load_config(root_path: Optional[str] = None) -> AppConfig:
     base_dir = root_path or APP_ROOT
     env_path = os.path.join(base_dir, ".env")
     settings_path = os.getenv("UNITRA_SETTINGS_PATH") or os.path.join(base_dir, "data", "settings.json")
-    file_values = {
-        key: value
-        for key, value in dict(dotenv_values(env_path)).items()
-        if value is not None
-    }
+    file_values = {key: value for key, value in dict(dotenv_values(env_path)).items() if value is not None}
     settings_values = _load_settings_json(settings_path)
 
     def read_setting(name: str, default: str) -> str:

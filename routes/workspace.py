@@ -149,7 +149,11 @@ def _workspace_dashboard_payload(root: str):
     container = _container_for_root(root)
     status = serialize_workspace_status(container.workspace.status())
     runs = _workspace_runs_for_root(root, limit=8)
-    jobs = [to_dict(job) for job in container.workspace.list_jobs()] if hasattr(container.workspace, "list_jobs") else list(status.get("jobs", []))
+    jobs = (
+        [to_dict(job) for job in container.workspace.list_jobs()]
+        if hasattr(container.workspace, "list_jobs")
+        else list(status.get("jobs", []))
+    )
     try:
         doctor_report = container.doctor.doctor(root)
         doctor_checks = [
@@ -164,8 +168,12 @@ def _workspace_dashboard_payload(root: str):
         "jobs": jobs,
         "runs": runs,
         "backend": {
-            "provider": status.get("config", {}).get("ai_backend", {}).get("provider", getattr(container.config, "ai_provider", "ollama")),
-            "model": status.get("config", {}).get("ai_backend", {}).get("model", getattr(container.config, "ai_model", "")),
+            "provider": status.get("config", {})
+            .get("ai_backend", {})
+            .get("provider", getattr(container.config, "ai_provider", "ollama")),
+            "model": status.get("config", {})
+            .get("ai_backend", {})
+            .get("model", getattr(container.config, "ai_model", "")),
             "base_url": status.get("config", {}).get("ai_backend", {}).get("base_url", ""),
             "checks": doctor_checks,
         },
@@ -247,10 +255,7 @@ def workspace_runs():
 
 def _workspace_runs_for_root(root: str, limit: int):
     container = _container_for_root(root)
-    return [
-        _workspace_run_payload(container, history_id)
-        for history_id in _workspace_run_ids(container, limit)
-    ]
+    return [_workspace_run_payload(container, history_id) for history_id in _workspace_run_ids(container, limit)]
 
 
 @workspace_bp.route("/workspace/agent-profile", methods=["GET"])
@@ -452,9 +457,13 @@ def _workspace_test_action(action: str):
     jobs = _container_for_root(root).jobs
     try:
         if action == "generate":
-            result = jobs.generate_tests(target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False)))
+            result = jobs.generate_tests(
+                target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False))
+            )
         elif action == "update":
-            result = jobs.update_tests(target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False)))
+            result = jobs.update_tests(
+                target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False))
+            )
         else:
             result = jobs.fix_failed_tests(
                 target,

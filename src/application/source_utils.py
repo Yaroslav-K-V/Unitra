@@ -23,7 +23,7 @@ def definitions_only(source: str) -> str:
     parts = []
     for node in tree.body:
         if isinstance(node, _DEF_TYPES):
-            parts.append("\n".join(lines[node.lineno - 1:node.end_lineno]))
+            parts.append("\n".join(lines[node.lineno - 1 : node.end_lineno]))
     return "\n\n".join(parts)
 
 

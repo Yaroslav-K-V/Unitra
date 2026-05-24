@@ -40,11 +40,7 @@ def _parse_function(node) -> FunctionInfo:
     docstring = ast.get_docstring(node)
     is_method = "self" in args or "cls" in args
     return_value = _extract_return_value(node)
-    arg_annotations = {
-        arg.arg: ast.unparse(arg.annotation)
-        for arg in node.args.args
-        if arg.annotation
-    }
+    arg_annotations = {arg.arg: ast.unparse(arg.annotation) for arg in node.args.args if arg.annotation}
     return FunctionInfo(
         name=node.name,
         args=args,
@@ -91,12 +87,14 @@ def parse_classes(source_code: str) -> List[ClassInfo]:
                 constructor_defaults = [ast.unparse(d) for d in item.args.defaults]
             elif not item.name.startswith("_"):
                 methods.append(_parse_function(item))
-        classes.append(ClassInfo(
-            name=node.name,
-            constructor_args=constructor_args,
-            constructor_annotations=constructor_annotations,
-            constructor_defaults=constructor_defaults,
-            methods=methods,
-            base_classes=base_classes,
-        ))
+        classes.append(
+            ClassInfo(
+                name=node.name,
+                constructor_args=constructor_args,
+                constructor_annotations=constructor_annotations,
+                constructor_defaults=constructor_defaults,
+                methods=methods,
+                base_classes=base_classes,
+            )
+        )
     return classes

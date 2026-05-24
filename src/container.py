@@ -130,11 +130,11 @@ def build_container(config: Optional[AppConfig] = None) -> ServiceContainer:
         generation=GenerationService(source_loader=source_loader, generator_registry=generator_registry),
         ai_generation=AiGenerationService(source_loader=source_loader, ai_runner=ai_runner),
         test_runner=test_runner,
-        recent=RecentService(
-            repository=JsonRecentRepository(recent_path=cfg.recent_path, max_recent=cfg.max_recent)
-        ),
+        recent=RecentService(repository=JsonRecentRepository(recent_path=cfg.recent_path, max_recent=cfg.max_recent)),
         settings=SettingsService(
-            repository=EnvSettingsRepository(env_path=cfg.env_path, default_model=cfg.ai_model, settings_path=cfg.settings_path)
+            repository=EnvSettingsRepository(
+                env_path=cfg.env_path, default_model=cfg.ai_model, settings_path=cfg.settings_path
+            )
         ),
         doctor=DoctorService(workspace_repository_factory=WorkspaceRepository),
         workspace=workspace_service,
