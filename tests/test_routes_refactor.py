@@ -314,6 +314,7 @@ class StubContainer:
 
 
 def _build_app():
+    from routes._errors import register_error_handlers
     from routes._security import csrf_guard
 
     app = flask.Flask(
@@ -323,6 +324,7 @@ def _build_app():
         static_folder="static",
     )
     app.before_request(csrf_guard)
+    register_error_handlers(app)  # ValidationError/DependencyError/TimeoutError → structured 400
     app.register_blueprint(generate_bp)
     app.register_blueprint(runner_bp)
     app.register_blueprint(workspace_bp)

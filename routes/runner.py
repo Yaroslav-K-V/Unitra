@@ -3,7 +3,7 @@ import os
 import threading
 from flask import Blueprint, jsonify, request
 
-from src.application.exceptions import DependencyError, ValidationError
+from src.application.exceptions import ValidationError
 from src.application.models import RunTestsRequest
 from src.container import get_container
 from routes._limiter import limiter
@@ -108,33 +108,26 @@ def recent_add():
 @runner_bp.route("/run-tests", methods=["POST"])
 @limiter.limit("20 per minute")
 def run_tests():
+    from routes._observability import log_event
+
     body = request.get_json()
     test_code = body.get("test_code", "")
     source_folder = body.get("source_folder", "")
-    log.info("run-tests: %d chars of test code, folder=%r", len(test_code), source_folder or "(none)")
-    try:
-        safe_folder = _safe_workdir(source_folder)
-        result = get_container().test_runner.run_tests(
-            RunTestsRequest(
-                test_code=test_code,
-                source_code=body.get("source_code", ""),
-                source_folder=safe_folder,
-            )
+    log_event("run_tests_request", chars=len(test_code), folder=source_folder or "(none)")
+    # ValidationError / DependencyError / TimeoutError → structured response
+    # via app-level handlers in routes/_errors.py.
+    safe_folder = _safe_workdir(source_folder)
+    result = get_container().test_runner.run_tests(
+        RunTestsRequest(
+            test_code=test_code,
+            source_code=body.get("source_code", ""),
+            source_folder=safe_folder,
         )
-    except ValidationError as exc:
-        log.warning("run-tests: validation error — %s", exc)
-        return jsonify({"error": str(exc)}), 400
-    except DependencyError as exc:
-        log.warning("run-tests: dependency error — %s", exc)
-        return jsonify({"error": str(exc)}), 400
-    except TimeoutError as exc:
-        log.warning("run-tests: timed out — %s", exc)
-        return jsonify({"error": str(exc)}), 408
-    status = "PASS" if getattr(result, "returncode", 1) == 0 else "FAIL"
-    log.info(
-        "run-tests: %s (returncode=%s coverage=%s)",
-        status,
-        getattr(result, "returncode", "?"),
-        getattr(result, "coverage", "?"),
+    )
+    log_event(
+        "run_tests_done",
+        status="pass" if getattr(result, "returncode", 1) == 0 else "fail",
+        returncode=getattr(result, "returncode", -1),
+        coverage=str(getattr(result, "coverage", "") or ""),
     )
     return jsonify(result.__dict__)

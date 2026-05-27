@@ -9,8 +9,22 @@ venv/
 Thumbs.db
 ehthumbs.db
 desktop.ini
+# Environment & secrets — never commit real credentials
 .env
-.env.local
+.env.*
+*.env
+.envrc
+secrets/
+credentials/
+credentials.json
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+*.p12
+*.pfx
+
+# Swap / temp files
 *.swp
 *.swo
 *~

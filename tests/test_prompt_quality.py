@@ -20,9 +20,7 @@ import unittest.mock as mock
 
 import pytest
 
-# Some imports require langchain to be installed; the module degrades to None
-# stubs when it isn't.  We need real langchain for these tests since we
-# replace the chain inside _get_chain by patching the cache.
+# agent.main now uses the 'openai' package directly (no langchain required at runtime).
 agent_main = pytest.importorskip("agent.main")
 
 
@@ -87,29 +85,27 @@ class TestSystemPromptDiscipline:
 # ── 2. Context shape — what we send to the LLM ─────────────────────────────
 
 
-def _stub_chain(captured: dict, output: str = "import pytest\n\ndef test_x():\n    assert True\n"):
-    """Build a fake chain that records the input and returns canned output."""
-    chain = mock.MagicMock()
-
-    def _invoke(payload):
-        captured["context"] = payload["context"]
+def _stub_llm_call(captured: dict, output: str = "import pytest\n\ndef test_x():\n    assert True\n"):
+    """Build a fake _call_llm that records the user content and returns canned output."""
+    def _fake_call(system_prompt, user_content, **kwargs):
+        captured["context"] = user_content
         captured["calls"] = captured.get("calls", 0) + 1
         return output
 
-    chain.invoke.side_effect = _invoke
-    return chain
+    return _fake_call
 
 
 class TestContextShape:
     """Verify run_agent builds the context the prompt expects."""
 
     def setup_method(self):
-        # Clear the chain cache so our patched _get_chain is hit fresh.
-        agent_main._chain_cache.clear()
+        # Clear the client cache so our patched _call_llm is hit fresh.
+        agent_main._openai_client_cache.clear()
 
     def test_context_includes_function_signature_and_docstring(self):
         captured = {}
-        with mock.patch.object(agent_main, "_get_chain", return_value=_stub_chain(captured)):
+        fake = _stub_llm_call(captured)
+        with mock.patch.object(agent_main, "_call_llm", side_effect=fake):
             agent_main.run_agent(
                 'def divide(a, b):\n    """Raises ZeroDivisionError when b is 0."""\n    return a / b\n'
             )
@@ -123,7 +119,8 @@ class TestContextShape:
 
     def test_context_includes_class_summary(self):
         captured = {}
-        with mock.patch.object(agent_main, "_get_chain", return_value=_stub_chain(captured)):
+        fake = _stub_llm_call(captured)
+        with mock.patch.object(agent_main, "_call_llm", side_effect=fake):
             agent_main.run_agent(
                 "class Calculator:\n"
                 "    def __init__(self, base=0):\n"
@@ -142,7 +139,8 @@ class TestContextShape:
         many_funcs = "\n\n".join(
             f"def func_{i}(arg_{i}_a, arg_{i}_b):\n    return arg_{i}_a + arg_{i}_b" for i in range(200)
         )
-        with mock.patch.object(agent_main, "_get_chain", return_value=_stub_chain(captured)):
+        fake = _stub_llm_call(captured)
+        with mock.patch.object(agent_main, "_call_llm", side_effect=fake):
             agent_main.run_agent(many_funcs, max_context=500)
         ctx = captured["context"]
         assert len(ctx) <= 600  # 500 + truncation marker length
@@ -150,7 +148,8 @@ class TestContextShape:
 
     def test_empty_source_short_circuits_without_calling_llm(self):
         captured = {}
-        with mock.patch.object(agent_main, "_get_chain", return_value=_stub_chain(captured)):
+        fake = _stub_llm_call(captured)
+        with mock.patch.object(agent_main, "_call_llm", side_effect=fake):
             result = agent_main.run_agent("# just a comment\n")
         # No LLM call when there's nothing to summarise.
         assert captured.get("calls", 0) == 0
@@ -162,12 +161,13 @@ class TestContextShape:
 
 class TestOutputProcessing:
     def setup_method(self):
-        agent_main._chain_cache.clear()
+        agent_main._openai_client_cache.clear()
 
     def test_strips_python_markdown_fences(self):
         captured = {}
         wrapped = "```python\nimport pytest\n\ndef test_x():\n    assert True\n```"
-        with mock.patch.object(agent_main, "_get_chain", return_value=_stub_chain(captured, output=wrapped)):
+        fake = _stub_llm_call(captured, output=wrapped)
+        with mock.patch.object(agent_main, "_call_llm", side_effect=fake):
             result = agent_main.run_agent("def f(): return 1")
         assert not result.startswith("```")
         assert "import pytest" in result
@@ -175,26 +175,25 @@ class TestOutputProcessing:
     def test_falls_back_to_scaffold_when_output_invalid_python(self):
         captured = {}
         garbage = "this is not [valid python @@@ at all"
-        with mock.patch.object(agent_main, "_get_chain", return_value=_stub_chain(captured, output=garbage)):
+        fake = _stub_llm_call(captured, output=garbage)
+        with mock.patch.object(agent_main, "_call_llm", side_effect=fake):
             result = agent_main.run_agent("def f(): return 1")
         # When parsing fails, the comment + AST scaffold come back.
         assert "AI output was invalid Python" in result
         assert "def test_f" in result  # AST-generated scaffold
 
     def test_retry_kicks_in_on_transient_error(self):
-        agent_main._chain_cache.clear()
-        chain = mock.MagicMock()
+        agent_main._openai_client_cache.clear()
         calls = {"n": 0}
 
-        def flaky_invoke(payload):
+        def flaky_call(system_prompt, user_content, **kwargs):
             calls["n"] += 1
             if calls["n"] == 1:
                 raise TimeoutError("provider timed out")
             return "import pytest\n\ndef test_ok():\n    assert True\n"
 
-        chain.invoke.side_effect = flaky_invoke
         with (
-            mock.patch.object(agent_main, "_get_chain", return_value=chain),
+            mock.patch.object(agent_main, "_call_llm", side_effect=flaky_call),
             mock.patch.object(agent_main, "time") as mock_time,
         ):
             mock_time.sleep = lambda s: None  # don't actually sleep

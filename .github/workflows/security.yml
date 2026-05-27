@@ -69,3 +69,39 @@ jobs:
         # --audit-level=high: only fail on high/critical vulnerabilities.
         # Moderate vulns (esbuild/vite dev-only tools) are reported but don't fail the build.
         run: npm audit --audit-level=high
+
+  # ── Secret scanning (API keys, tokens, private keys, etc.) ─────────────────
+  gitleaks:
+    name: Secret scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # Gitleaks needs full history for some scans
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # If you want to fail the build on findings:
+          # GITLEAKS_CONFIG: .gitleaks.toml   # optional custom config
+
+  # ── Python dependency vulnerabilities (pip-audit) ─────────────────────────
+  pip-audit:
+    name: Python dependency vulnerabilities (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pip-audit
+        run: pip install pip-audit
+
+      - name: Run pip-audit
+        # Fail only on known vulnerabilities (not just parsing errors)
+        run: pip-audit --require-hashes --desc 2>&1 || (echo "Vulnerabilities found in Python dependencies" && exit 1)

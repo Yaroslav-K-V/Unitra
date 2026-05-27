@@ -183,6 +183,100 @@ function ShortcutsOverlay({ open, onClose }) {
   );
 }
 
+// ── First-run onboarding wizard ─────────────────────────────
+//
+// Polls /api/onboarding/status on mount and renders a modal walking the
+// user through:
+//   1. Pick an AI provider (with deep-link to Settings)
+//   2. Test the connection (deep-link)
+//   3. Open a project (deep-link to Home or Workspace)
+//
+// Dismissing the wizard POSTs /api/onboarding/complete so it doesn't show
+// again on next launch.  Re-openable from Settings → Help.
+function OnboardingWizard({ onClose, onGoto }) {
+  const [status, setStatus] = React.useState(null);
+
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch('/api/onboarding/status');
+        if (!res.ok) return;
+        setStatus(await res.json());
+      } catch { /* offline-friendly */ }
+    })();
+  }, []);
+
+  const dismiss = async () => {
+    try { await fetch('/api/onboarding/complete', { method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({acknowledged: true}) }); }
+    catch {}
+    onClose?.();
+  };
+
+  if (!status || !status.should_show) return null;
+
+  // Pick the next pending step for the primary CTA.
+  const firstPending = status.steps.find(s => !s.done) || status.steps[0];
+  const cta = {
+    ai_provider:     { label: 'Configure provider', screen: 'settings' },
+    test_connection: { label: 'Test connection',    screen: 'settings' },
+    open_workspace:  { label: 'Open a workspace',   screen: 'home' },
+  }[firstPending?.id] || { label: 'Got it', screen: 'home' };
+
+  return (
+    <div className="modal-backdrop" onClick={dismiss} style={{zIndex:3500}}>
+      <div className="modal-box" onClick={e => e.stopPropagation()}
+        style={{width:520,padding:'28px 28px 22px'}}>
+        <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:18}}>
+          <img src="/static/ui/assets/unitra-logo.svg" alt="" style={{width:32,height:32}}/>
+          <div>
+            <div style={{fontSize:18,fontWeight:700}}>Welcome to Unitra</div>
+            <div style={{fontSize:13,color:'var(--text-muted)'}}>3 quick steps to get started.</div>
+          </div>
+        </div>
+
+        <ol style={{listStyle:'none',padding:0,margin:'0 0 18px'}}>
+          {status.steps.map((s, i) => (
+            <li key={s.id} style={{
+              display:'flex',gap:12,padding:'10px 0',
+              borderBottom:i<status.steps.length-1?'1px solid var(--border)':'none',
+              opacity: s.done ? 0.65 : 1,
+            }}>
+              <div style={{
+                width:24,height:24,borderRadius:'50%',flexShrink:0,
+                display:'flex',alignItems:'center',justifyContent:'center',
+                fontSize:12,fontWeight:700,
+                background: s.done ? 'var(--accent)' : 'var(--card-alt)',
+                color: s.done ? '#fff' : 'var(--text-muted)',
+                border:'1px solid var(--border)',
+              }}>{s.done ? '✓' : i + 1}</div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:14,fontWeight:600,color:'var(--text)'}}>{s.title}</div>
+                <div style={{fontSize:12.5,color:'var(--text-muted)',marginTop:2}}>{s.description}</div>
+                {s.hint && <div style={{fontSize:11,color:'var(--text-faint)',marginTop:3,fontStyle:'italic'}}>{s.hint}</div>}
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div style={{display:'flex',gap:8,justifyContent:'flex-end',alignItems:'center'}}>
+          <button type="button" onClick={dismiss}
+            style={{padding:'7px 14px',borderRadius:6,border:'1px solid var(--border)',
+              background:'transparent',color:'var(--text-muted)',cursor:'pointer',fontFamily:'inherit',fontSize:13}}>
+            Skip
+          </button>
+          <button type="button" onClick={() => { onGoto?.(cta.screen); dismiss(); }}
+            style={{padding:'7px 16px',borderRadius:6,border:'1px solid var(--accent)',
+              background:'var(--accent)',color:'#fff',cursor:'pointer',fontFamily:'inherit',
+              fontSize:13,fontWeight:600}}>
+            {cta.label}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Toast ──────────────────────────────────────────────────
 function useToast() {
   const [msg, setMsg] = React.useState(null);

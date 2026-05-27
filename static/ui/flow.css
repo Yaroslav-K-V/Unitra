@@ -41,8 +41,8 @@ body { font-family:'Inter',-apple-system,sans-serif; background:var(--bg); color
 .flow-title-input { font:inherit; font-size:14px; font-weight:600; color:var(--text); background:transparent; border:1px solid transparent; padding:4px 10px; border-radius:7px; outline:none; min-width:220px; transition:background .12s, border-color .12s; }
 .flow-title-input:hover { background:var(--meta-bg); }
 .flow-title-input:focus { background:var(--card); border-color:var(--accent); }
-.flow-status-chip { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:999px; background:var(--meta-bg); border:1px solid var(--border-inner); color:var(--text-muted); }
-.flow-status-chip .dot { width:7px; height:7px; border-radius:50%; background:var(--text-faint); }
+.flow-status-chip { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; padding:5px 12px; border-radius:999px; background:var(--meta-bg); border:1px solid var(--border-inner); color:var(--text-muted); }
+.flow-status-chip .dot { width:8px; height:8px; border-radius:50%; background:var(--text-faint); }
 .flow-status-chip.running .dot { background:var(--accent); animation:flow-pulse 1s ease-in-out infinite; }
 .flow-status-chip.ok .dot { background:var(--cat-output); }
 .flow-status-chip.err .dot { background:var(--run-fail-text); }
@@ -727,3 +727,60 @@ body { font-family:'Inter',-apple-system,sans-serif; background:var(--bg); color
 
 /* Edge context menu — uses .node-menu look but bigger items */
 .edge-menu { z-index:90; }
+
+
+/* ── Inspector empty-state polish ─────────────────────────── */
+/* Reset .fi-empty for the new stats-first layout (text-align + italic from
+   the legacy spinner styles were fighting our grid + buttons). */
+.flow-inspector .fi-empty { font-style:normal; text-align:left; color:var(--text); padding:18px 20px; font-size:13.5px; }
+.flow-inspector .fi-quick-action {
+  display:flex; align-items:center; gap:8px;
+  padding:8px 12px; border:1px solid var(--border); border-radius:6px;
+  background:var(--card); color:var(--text);
+  cursor:pointer; font-family:inherit; font-size:13px; font-weight:500;
+  transition:background 120ms ease, border-color 120ms ease;
+}
+.flow-inspector .fi-quick-action:hover { background:var(--meta-bg); border-color:var(--accent); }
+.flow-inspector .fi-quick-action.danger { color:var(--run-fail-text); }
+.flow-inspector .fi-quick-action.danger:hover { background:var(--run-fail-bg); border-color:var(--run-fail-border); }
+.flow-inspector .fi-quick-action svg { width:14px; height:14px; flex-shrink:0; }
+
+/* Inline kbd for empty-state hint text */
+kbd.kbd-inline {
+  display:inline-block;
+  padding:1px 6px; border-radius:4px;
+  background:var(--card-alt); border:1px solid var(--border);
+  font-family:'JetBrains Mono',monospace; font-size:11px;
+  color:var(--text-muted);
+  vertical-align:middle;
+}
+
+/* Centered empty-canvas onboarding card */
+.flow-empty-onboard.centered .flow-empty-card {
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:32px 36px;
+  box-shadow:0 8px 32px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.05);
+}
+
+/* Errors tab — red pulse when there are unread errors */
+.flow-log-tab.has-errors:not(.active) {
+  animation: errors-pulse 1.8s ease-in-out 2;
+}
+@keyframes errors-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50%      { box-shadow: 0 0 0 3px var(--run-fail-bg); }
+}
+
+/* Settings TOC — hide on narrow viewports.  Side nav becomes flex spacer below 960px. */
+@media (max-width: 960px) {
+  .settings-toc { display:none !important; }
+}
+
+/* Status chip — slightly larger icon dot when running, with subtle pulse */
+.flow-status-chip.running .dot { animation: chip-pulse 1.2s ease-in-out infinite; }
+@keyframes chip-pulse {
+  0%, 100% { opacity:1; transform:scale(1); }
+  50%      { opacity:0.55; transform:scale(0.8); }
+}

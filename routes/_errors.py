@@ -128,7 +128,7 @@ def register_error_handlers(app) -> None:
 
     try:
         from agent.main import AiCallError
-    except ImportError:  # pragma: no cover - langchain optional in test envs
+    except ImportError:  # pragma: no cover - agent module may be importable without full env
         AiCallError = None
 
     @app.errorhandler(ValidationError)
@@ -146,3 +146,15 @@ def register_error_handlers(app) -> None:
             # AiCallError carries a stable .code (AI_RATE_LIMIT / AI_TIMEOUT / AI_UNAVAILABLE).
             status = 429 if exc.code == "AI_RATE_LIMIT" else 408 if exc.code == "AI_TIMEOUT" else 503
             return error_response(exc.code, message=str(exc), status=status, exc=exc)
+
+    @app.errorhandler(TimeoutError)
+    def _on_timeout(exc):
+        # Subprocess + workspace timeouts bubble up as builtin TimeoutError.
+        # Map to 408 with a stable code the SPA can react to.
+        return error_response(
+            "AI_TIMEOUT",
+            message=str(exc) or "Operation timed out.",
+            action="Try again with a shorter task or a faster model.",
+            status=408,
+            exc=exc,
+        )

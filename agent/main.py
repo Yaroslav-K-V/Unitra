@@ -22,13 +22,9 @@ except ImportError:  # pragma: no cover - optional in constrained test environme
 
 
 try:
-    from langchain_core.prompts import ChatPromptTemplate
-    from langchain_core.output_parsers import StrOutputParser
-    from langchain_openai import ChatOpenAI
-except ImportError:  # pragma: no cover - optional in constrained test environments
-    ChatPromptTemplate = None
-    StrOutputParser = None
-    ChatOpenAI = None
+    from openai import OpenAI
+except ImportError:  # pragma: no cover - openai is now a required runtime dependency
+    OpenAI = None  # type: ignore[assignment]
 
 from src.parser import parse_functions, parse_classes
 from src.generator import generate_test_module
@@ -130,15 +126,45 @@ def _call_with_retry(call, *, max_attempts: int = 3, base_delay: float = 1.0):
     Non-retryable errors raise immediately.  All-attempts-failed raises AiCallError
     with the most recent error code attached so the route can return a precise
     user-facing message.
+
+    Emits log_event lines for each attempt so the request-id correlates with the
+    actual LLM call timing across the whole stack.
     """
+    # Lazy import so unit-test importing agent.main directly (without a Flask
+    # app context) doesn't pull in the routes layer.
+    try:
+        from routes._observability import log_event
+    except Exception:  # pragma: no cover - routes layer missing in some test envs
+
+        def log_event(*a, **k):
+            return None
+
     last_exc: BaseException | None = None
     last_code = "AI_UNAVAILABLE"
+    t0 = time.monotonic()
     for attempt in range(1, max_attempts + 1):
+        attempt_start = time.monotonic()
         try:
-            return call()
+            result = call()
+            log_event(
+                "ai_call_ok",
+                attempt=attempt,
+                ms=int((time.monotonic() - attempt_start) * 1000),
+                total_ms=int((time.monotonic() - t0) * 1000),
+            )
+            return result
         except Exception as exc:
             code = _classify_error(exc)
             last_exc, last_code = exc, code
+            attempt_ms = int((time.monotonic() - attempt_start) * 1000)
+            log_event(
+                "ai_call_fail",
+                attempt=attempt,
+                max_attempts=max_attempts,
+                code=code,
+                ms=attempt_ms,
+                error_type=type(exc).__name__,
+            )
             if not _is_retryable(code) or attempt == max_attempts:
                 break
             sleep = base_delay * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
@@ -149,7 +175,114 @@ def _call_with_retry(call, *, max_attempts: int = 3, base_delay: float = 1.0):
     raise AiCallError(str(last_exc) if last_exc else "AI call failed", code=last_code) from last_exc
 
 
-_chain_cache = {}
+# ── Direct OpenAI-compatible client (replacement for langchain) ───────────
+
+_openai_client_cache: dict = {}
+
+
+def _get_openai_client(
+    provider: str = "",
+    api_key: str = "",
+    base_url: str = "",
+) -> "OpenAI":
+    """Return a cached OpenAI client configured for the given provider."""
+    if OpenAI is None:
+        raise EnvironmentError(
+            "The 'openai' package is required for AI features. "
+            "Install it with: pip install openai"
+        )
+
+    resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
+        provider=provider,
+        api_key=api_key,
+        base_url=base_url,
+    )
+
+    cache_key = (resolved_provider, resolved_key, resolved_base_url, tuple(sorted(default_headers.items())))
+
+    if cache_key in _openai_client_cache:
+        return _openai_client_cache[cache_key]
+
+    client_kwargs = {
+        "api_key": resolved_key,
+    }
+    if resolved_base_url:
+        client_kwargs["base_url"] = resolved_base_url
+    if default_headers:
+        client_kwargs["default_headers"] = default_headers
+
+    client = OpenAI(**client_kwargs)
+    _openai_client_cache[cache_key] = client
+    return client
+
+
+def _call_llm(
+    system_prompt: str,
+    user_content: str,
+    *,
+    provider: str = "",
+    model: str = "",
+    temperature: float = None,
+    base_url: str = "",
+) -> str:
+    """Make a single chat completion call using the OpenAI-compatible client."""
+    client = _get_openai_client(provider=provider, base_url=base_url)
+
+    resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
+        provider=provider,
+        api_key="",
+        base_url=base_url,
+    )
+    effective_model = (
+        model or os.getenv("AI_MODEL") or os.getenv("OLLAMA_MODEL") or os.getenv("OPENAI_MODEL") or AI_MODEL
+    )
+    effective_temperature = AI_TEMPERATURE if temperature is None else temperature
+
+    resp = client.chat.completions.create(
+        model=effective_model,
+        temperature=effective_temperature,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+    )
+    return (resp.choices[0].message.content or "").strip()
+
+
+def _stream_llm(
+    system_prompt: str,
+    user_content: str,
+    *,
+    provider: str = "",
+    model: str = "",
+    temperature: float = None,
+    base_url: str = "",
+):
+    """Stream tokens from an OpenAI-compatible chat completion."""
+    client = _get_openai_client(provider=provider, base_url=base_url)
+
+    resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
+        provider=provider,
+        api_key="",
+        base_url=base_url,
+    )
+    effective_model = (
+        model or os.getenv("AI_MODEL") or os.getenv("OLLAMA_MODEL") or os.getenv("OPENAI_MODEL") or AI_MODEL
+    )
+    effective_temperature = AI_TEMPERATURE if temperature is None else temperature
+
+    stream = client.chat.completions.create(
+        model=effective_model,
+        temperature=effective_temperature,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+        stream=True,
+    )
+    for chunk in stream:
+        if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
+            yield chunk.choices[0].delta.content
 
 
 def _normalize_provider(provider: str = "") -> str:
@@ -197,55 +330,7 @@ def _resolve_provider_config(
     )
 
 
-def _get_chain(
-    provider: str = "",
-    model: str = "",
-    temperature: float = None,
-    api_key: str = "",
-    base_url: str = "",
-    system_prompt: str = SYSTEM_PROMPT,
-):
-    if ChatOpenAI is None or ChatPromptTemplate is None or StrOutputParser is None:
-        raise EnvironmentError("langchain_openai is not installed")
-    resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
-        provider=provider,
-        api_key=api_key,
-        base_url=base_url,
-    )
-    effective_model = (
-        model or os.getenv("AI_MODEL") or os.getenv("OLLAMA_MODEL") or os.getenv("OPENAI_MODEL") or AI_MODEL
-    )
-    effective_temperature = AI_TEMPERATURE if temperature is None else temperature
-    cache_key = (
-        resolved_provider,
-        resolved_key,
-        effective_model,
-        effective_temperature,
-        resolved_base_url,
-        tuple(sorted(default_headers.items())),
-        system_prompt,
-    )
-    if cache_key in _chain_cache:
-        return _chain_cache[cache_key]
-    llm_kwargs = {
-        "model": effective_model,
-        "temperature": effective_temperature,
-        "api_key": resolved_key,
-    }
-    if resolved_base_url:
-        llm_kwargs["base_url"] = resolved_base_url
-    if default_headers:
-        llm_kwargs["default_headers"] = default_headers
-    llm = ChatOpenAI(**llm_kwargs)
-    prompt = ChatPromptTemplate.from_messages(
-        [
-            ("system", system_prompt),
-            ("human", "{context}"),
-        ]
-    )
-    chain = prompt | llm | StrOutputParser()
-    _chain_cache[cache_key] = chain
-    return chain
+# (old _get_chain removed — replaced by direct _call_llm / _stream_llm using openai SDK)
 
 
 def run_agent(
@@ -288,13 +373,16 @@ def run_agent(
     if len(context) > effective_max_context:
         context = context[:effective_max_context] + "\n# ... (truncated)"
 
-    chain = _get_chain(
-        provider=provider,
-        model=model,
-        temperature=temperature,
-        base_url=base_url,
+    output: str = _call_with_retry(
+        lambda: _call_llm(
+            SYSTEM_PROMPT,
+            context,
+            provider=provider,
+            model=model,
+            temperature=temperature,
+            base_url=base_url,
+        )
     )
-    output: str = _call_with_retry(lambda: chain.invoke({"context": context}))
     output = re.sub(r"^```(?:\w+)?\n(.*)\n```$", r"\1", output.strip(), flags=re.DOTALL)
     output = output.strip()
     try:
@@ -316,14 +404,16 @@ def run_repair_agent(
     effective_max_context = AI_MAX_CONTEXT if max_context is None else max_context
     if len(payload) > effective_max_context:
         payload = payload[:effective_max_context] + "\n# ... (truncated)"
-    chain = _get_chain(
-        provider=provider,
-        model=model,
-        temperature=temperature,
-        base_url=base_url,
-        system_prompt=REPAIR_SYSTEM_PROMPT,
+    output: str = _call_with_retry(
+        lambda: _call_llm(
+            REPAIR_SYSTEM_PROMPT,
+            payload,
+            provider=provider,
+            model=model,
+            temperature=temperature,
+            base_url=base_url,
+        )
     )
-    output: str = _call_with_retry(lambda: chain.invoke({"context": payload}))
     return re.sub(r"^```(?:json)?\n(.*)\n```$", r"\1", output.strip(), flags=re.DOTALL).strip()
 
 
@@ -368,14 +458,14 @@ def stream_agent(
     if len(context) > effective_max_context:
         context = context[:effective_max_context] + "\n# ... (truncated)"
 
-    for chunk in _get_chain(
+    yield from _stream_llm(
+        SYSTEM_PROMPT,
+        context,
         provider=provider,
         model=model,
         temperature=temperature,
         base_url=base_url,
-    ).stream({"context": context}):
-        if isinstance(chunk, str):
-            yield chunk
+    )
 
 
 def main(argv=None) -> int:

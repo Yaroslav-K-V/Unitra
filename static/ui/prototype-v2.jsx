@@ -227,6 +227,10 @@ function AppV2() {
         {renderScreen()}
       </div>
 
+      {/* First-run onboarding wizard.  Auto-detects via /api/onboarding/status
+          whether to render itself; renders nothing once acknowledged. */}
+      <OnboardingWizard onClose={() => {}} onGoto={goScreen}/>
+
       {tweaksVisible && (
         <TweaksPanelV2
           resultStyle={resultStyle}

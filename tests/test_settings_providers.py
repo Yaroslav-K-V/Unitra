@@ -136,7 +136,7 @@ class TestDebugAndBaseUrlPropagation:
     def test_provider_switch_updates_active_base_url(self, service):
         service.save_settings(SaveSettingsRequest(provider="ollama", base_url="http://ollama-host:11434/v1/"))
         service.save_settings(SaveSettingsRequest(provider="openai", api_key="sk-test"))
-        # OpenAI without an explicit base_url defaults to empty (langchain uses its own default).
+        # OpenAI without an explicit base_url defaults to empty (openai SDK uses its own default).
         result = service.load_settings()
         assert result.provider == "openai"
         assert result.base_url == DEFAULT_BASE_URLS["openai"]

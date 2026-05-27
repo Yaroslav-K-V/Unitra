@@ -60,6 +60,8 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
   const [selectedNodes, setSelectedNodes] = React.useState(new Set());
   const [selectedEdge, setSelectedEdge] = React.useState(null);
   const [runState, setRunState] = React.useState({ status:'idle', activeNodeId:null, activeEdges:[] }); // idle | running | ok | err
+  const [lastRunAt, setLastRunAt] = React.useState(null);                  // Date.now() of last finished run
+  const [runProgress, setRunProgress] = React.useState({ done: 0, total: 0 });  // for the progress bar during runs
   const [lastDurations, setLastDurations] = React.useState({});  // { nodeId: ms }
   const [showCmdK, setShowCmdK] = React.useState(false);
   const [showShortcuts, setShowShortcuts] = React.useState(false);
@@ -709,6 +711,8 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
       return null;
     };
 
+    setRunProgress({ done: 0, total: order.length });
+    let _done = 0;
     for (const nodeId of order) {
       const n = workflow.nodes.find(x => x.id === nodeId);
       if (!n) continue;
@@ -718,6 +722,8 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
       // Activate
       setRunState(rs => ({ ...rs, activeNodeId: nodeId, activeEdges: [...new Set([...rs.activeEdges, ...incoming])] }));
       setWorkflow(w => ({ ...w, nodes: w.nodes.map(x => x.id === nodeId ? { ...x, state:'running' } : x) }));
+      _done += 1;
+      setRunProgress({ done: _done, total: order.length });
       setLogs(L => [...L, { t: now(), node: n.name, nodeId: n.id, status:'info', msg: `${def.label} · running…` }]);
 
       const nodeStart = Date.now();
@@ -879,6 +885,14 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
     const totalMs = Date.now() - runStartedAt;
     const hadFail = perNodeRecord.some(p => p.status === 'fail');
     setRunState({ status: hadFail ? 'err' : 'ok', activeNodeId: null, activeEdges: [] });
+    setLastRunAt(Date.now());
+    setRunProgress({ done: 0, total: 0 });
+    // When the run failed, jump straight to the Errors tab and force the
+    // log panel open — burying a red badge below a collapsed log is bad UX.
+    if (hadFail) {
+      setLogTab('errors');
+      setLogCollapsed(false);
+    }
 
     // Append to history
     if (window.UnitraHistory?.appendRun) {
@@ -955,7 +969,11 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
         if (selectedEdge) { e.preventDefault(); deleteEdge(selectedEdge); }
       }
       if (meta && (e.key === 'd' || e.key === 'D') && selectedNode) { e.preventDefault(); duplicateNode(selectedNode); }
-      if (e.key === '?' && !meta) { e.preventDefault(); setShowShortcuts(v => !v); return; }
+      // ? toggles the shortcuts panel.  Accept both bare `?` and `⌘?` /
+      // `Ctrl+/` so muscle memory from any platform works.
+      if (e.key === '?' || (meta && e.key === '/')) {
+        e.preventDefault(); setShowShortcuts(v => !v); return;
+      }
       if (e.key === 'Escape') {
         setSelectedNode(null); setSelectedNodes(new Set());
         setSelectedEdge(null); setContextMenu(null);
@@ -1024,6 +1042,22 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
   return (
     <div className={`flow-app${embedded ? ' embedded' : ''}${quickMode ? ' quick' : ''}`} data-screen-label={quickMode ? 'Quick · Flow' : 'Flow editor'}>
       {/* Topbar */}
+      {/* YouTube-style progress strip at the very top of the editor.  Sits
+          above the toolbar so it's always visible during runs without
+          stealing horizontal toolbar space. */}
+      {runState.status === 'running' && runProgress.total > 0 && (
+        <div style={{
+          position:'absolute', top:0, left:0, right:0, height:3, zIndex:100,
+          background:'var(--meta-bg)',
+        }} aria-hidden="true">
+          <div style={{
+            height:'100%',
+            width: `${Math.round((runProgress.done / runProgress.total) * 100)}%`,
+            background:'var(--accent)',
+            transition:'width 200ms ease-out',
+          }}/>
+        </div>
+      )}
       <header className="flow-topbar">
         {/* Brand (logo + name) is only shown when the flow editor runs
             standalone.  When embedded into the app shell (every current
@@ -1036,12 +1070,26 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
           </div>
         )}
         {/* Workspace breadcrumb is meaningless in Quick mode (Scratchpad has
-            no associated workspace). */}
-        {!quickMode && (
-          <div className="flow-crumbs">
-            <span>Workspace</span><span className="sep">/</span><span className="repo">~/payments-service</span>
-          </div>
-        )}
+            no associated workspace).  Reads the real workspace root from
+            window.UnitraRoot (set by the WorkspaceRootChip in the topbar);
+            shows 'No workspace' as a prompt to set one. */}
+        {!quickMode && (() => {
+          const root = (typeof window !== 'undefined' && window.UnitraRoot) || '';
+          // Display: last segment of the path (e.g. 'payments-service') with
+          // a leading '~/' if it's under HOME, or 'No workspace' when unset.
+          const shortRoot = root
+            ? (root.startsWith(window?.UnitraHome || '/Users')
+                ? '~/' + root.split('/').filter(Boolean).pop()
+                : root.split('/').filter(Boolean).pop()) || root
+            : 'No workspace';
+          return (
+            <div className="flow-crumbs" title={root || 'Click the workspace chip in the topbar to set a root'}>
+              <span>Workspace</span>
+              <span className="sep">/</span>
+              <span className="repo" style={{color: root ? 'var(--text)' : 'var(--text-faint)'}}>{shortRoot}</span>
+            </div>
+          );
+        })()}
         <input className="flow-title-input"
           value={workflow.name}
           onChange={e => setWorkflow(w => ({ ...w, name: e.target.value }))}
@@ -1050,7 +1098,11 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
         <span className={`flow-status-chip ${runState.status==='running'?'running':runState.status==='ok'?'ok':runState.status==='err'?'err':''}`}>
           <span className="dot"/>
           {runState.status === 'idle' && 'Idle'}
-          {runState.status === 'running' && 'Running'}
+          {runState.status === 'running' && (
+            runProgress.total
+              ? `Running · ${runProgress.done}/${runProgress.total}`
+              : 'Running'
+          )}
           {runState.status === 'ok' && 'Last run: success'}
           {runState.status === 'err' && 'Last run: failed'}
         </span>
@@ -1319,24 +1371,33 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
               ))}
 
               {workflow.nodes.length === 0 && (
-                <div className="flow-empty-onboard" style={{transform:'translate(0,0)', left: 200, top: 200, width: 760}}>
-                  <div className="flow-empty-card">
-                    <div className="flow-empty-eyebrow">Welcome to Workspace · Flow</div>
-                    <h2>Build your testing flow</h2>
-                    <p>Compose a workflow from steps: pick a trigger, point at code, draft tests, and run pytest — all locally. Drag steps from the left sidebar, or start from a template.</p>
-                    <div className="flow-empty-actions">
-                      <button className="flow-empty-cta primary" onClick={() => setTemplatesOpen(true)}>
-                        {FlowIcon.Sparkle} Start from a template
+                // Pinned to viewport (not the panning canvas) so it stays
+                // centred regardless of zoom/pan.  Pointer-events:none on the
+                // wrapper lets pan-drag pass through the empty zone.
+                <div className="flow-empty-onboard centered" style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none',zIndex:5}}>
+                  <div className="flow-empty-card" style={{pointerEvents:'auto',maxWidth:560,textAlign:'center'}}>
+                    <div className="flow-empty-eyebrow">{quickMode ? 'Scratchpad' : 'Workspace flow'}</div>
+                    <h2 style={{margin:'8px 0 10px'}}>
+                      {quickMode ? 'Paste a snippet, generate tests' : 'Build your testing flow'}
+                    </h2>
+                    <p style={{margin:'0 auto 18px',maxWidth:440}}>
+                      {quickMode
+                        ? 'Drop a Python snippet, draft pytest tests, and run them — all locally. No project needed.'
+                        : 'Pick a trigger, point at code, draft tests, run pytest. All steps run on your machine.'}
+                    </p>
+                    <div className="flow-empty-actions" style={{justifyContent:'center'}}>
+                      <button className="flow-empty-cta primary" onClick={() => commitWorkflow(makeScratchpadTemplate())}>
+                        {FlowIcon.Bolt} {quickMode ? 'Start scratchpad' : 'Quick scratchpad'}
                       </button>
-                      <button className="flow-empty-cta" onClick={() => commitWorkflow(makeScratchpadTemplate())}>
-                        {FlowIcon.Bolt} Quick scratchpad
+                      <button className="flow-empty-cta" onClick={() => setTemplatesOpen(true)}>
+                        {FlowIcon.Sparkle} {quickMode ? 'Browse templates' : 'Start from template'}
                       </button>
                       <button className="flow-empty-cta" onClick={() => commitWorkflow(makeSampleWorkflow())}>
-                        {FlowIcon.Eye} See a full example
+                        {FlowIcon.Eye} See full example
                       </button>
                     </div>
-                    <div className="flow-empty-hints">
-                      <span><strong>Or:</strong> drag any step from the left sidebar onto this canvas to start building from scratch.</span>
+                    <div className="flow-empty-hints" style={{marginTop:14,fontSize:12,color:'var(--text-faint)'}}>
+                      Or drag a step from the left sidebar · press <kbd className="kbd-inline">⌘K</kbd> to add by name · press <kbd className="kbd-inline">?</kbd> for shortcuts
                     </div>
                   </div>
                 </div>
@@ -1382,8 +1443,24 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
               <button className={`flow-log-tab ${logTab==='output'?'active':''}`} onClick={()=>{ setLogTab('output'); if (logCollapsed) setLogCollapsed(false); }}>
                 Output <span className="count">{logSummary.pass}</span>
               </button>
-              <button className={`flow-log-tab ${logTab==='errors'?'active':''}`} onClick={()=>{ setLogTab('errors'); if (logCollapsed) setLogCollapsed(false); }}>
-                Errors <span className="count" style={{color: logSummary.fail?'var(--run-fail-text)':'var(--text-faint)'}}>{logSummary.fail}</span>
+              <button
+                className={`flow-log-tab ${logTab==='errors'?'active':''}${logSummary.fail?' has-errors':''}`}
+                onClick={()=>{ setLogTab('errors'); if (logCollapsed) setLogCollapsed(false); }}>
+                Errors{' '}
+                {logSummary.fail > 0 ? (
+                  <span className="count" style={{
+                    background:'var(--run-fail-text)',
+                    color:'#fff',
+                    borderRadius:999,
+                    padding:'0 7px',
+                    fontWeight:700,
+                    minWidth:18,
+                    display:'inline-block',
+                    textAlign:'center',
+                  }}>{logSummary.fail}</span>
+                ) : (
+                  <span className="count" style={{color:'var(--text-faint)'}}>0</span>
+                )}
               </button>
               <div className="flow-log-summary">
                 <span><span className="dot" style={{background:'var(--cat-output)'}}/>{logSummary.pass}</span>
@@ -1442,6 +1519,16 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
           onChange={updateNodeConfig}
           onRename={renameNode}
           runStatus={runState.status}
+          workflow={workflow}
+          lastRunMs={lastRunAt}
+          onAutoLayout={autoLayout}
+          onExport={() => exportCurrentFlow('json')}
+          onClearFlow={() => {
+            const snapshot = workflow;
+            commitWorkflow(w => ({ ...w, nodes: [], edges: [] }));
+            setSelectedNode(null); setSelectedEdge(null); setSelectedNodes(new Set());
+            showToast({ msg: 'Flow cleared', undo: () => commitWorkflow(() => snapshot) });
+          }}
         />
       </div>
 
@@ -1588,8 +1675,18 @@ function FlowApp({ embedded = false, focus = null, onFocusConsumed, quickMode = 
 
 // ── Minimap ───────────────────────────────────────────
 function Minimap({ workflow, view, viewportEl, onPan, selectedNode, runActiveNodeId }) {
+  // Auto-expand only when the flow has enough nodes to actually benefit
+  // (> 5).  Below that the canvas is fully visible and the map is noise.
+  // User preference (manual collapse/expand) is respected via localStorage
+  // and takes precedence over the auto-behaviour.
+  const AUTO_EXPAND_THRESHOLD = 5;
   const [collapsed, setCollapsed] = React.useState(() => {
-    try { return localStorage.getItem('unitra-minimap-collapsed-v1') === '1'; } catch { return false; }
+    try {
+      const saved = localStorage.getItem('unitra-minimap-collapsed-v1');
+      if (saved === '1' || saved === '0') return saved === '1';
+    } catch {}
+    // No saved preference → auto: collapsed when small, expanded when big.
+    return (workflow.nodes?.length || 0) <= AUTO_EXPAND_THRESHOLD;
   });
   React.useEffect(() => {
     try { localStorage.setItem('unitra-minimap-collapsed-v1', collapsed ? '1' : '0'); } catch {}
@@ -1598,6 +1695,7 @@ function Minimap({ workflow, view, viewportEl, onPan, selectedNode, runActiveNod
   const innerRef = React.useRef(null);
   const dragRef = React.useRef(null);
 
+  // Hide entirely when the flow is empty — there's literally nothing to map.
   if (!workflow.nodes.length) return null;
 
   // Stage bounds: include all node centers + a margin.
@@ -1847,7 +1945,24 @@ function CmdK({ onClose, onSelectType }) {
   const [q, setQ] = React.useState('');
   const [idx, setIdx] = React.useState(0);
 
+  // Recent picks — kept in localStorage so they survive reloads.  Cap 5.
+  const LS_RECENT = 'unitra-cmdk-recent-v1';
+  const recentIds = React.useMemo(() => {
+    try { return JSON.parse(localStorage.getItem(LS_RECENT) || '[]').slice(0, 5); }
+    catch { return []; }
+  }, []);
+  const recordRecent = (id) => {
+    try {
+      const cur = JSON.parse(localStorage.getItem(LS_RECENT) || '[]').filter(x => x !== id);
+      cur.unshift(id);
+      localStorage.setItem(LS_RECENT, JSON.stringify(cur.slice(0, 5)));
+    } catch {}
+  };
+
   const items = React.useMemo(() => {
+    // Build the base list: node types only (Recent + Pages are merged
+    // below for the rendered groups, but kept out of the keyboard-navigation
+    // index for now so Enter on a Page would need a different handler).
     const list = [];
     for (const cat of NODE_CATEGORIES) {
       const opts = Object.entries(NODE_TYPES).filter(([id, def]) => def.cat === cat.id);
@@ -1858,13 +1973,39 @@ function CmdK({ onClose, onSelectType }) {
     return list.filter(it => (it.def.label + ' ' + it.def.desc + ' ' + it.id).toLowerCase().includes(lower));
   }, [q]);
 
+  // Recent items rendered above the full list when query is empty.
+  const recentItems = React.useMemo(() => {
+    if (q) return [];   // hide when user is actively searching
+    return recentIds
+      .map(id => NODE_TYPES[id] ? { id, def: NODE_TYPES[id] } : null)
+      .filter(Boolean);
+  }, [recentIds, q]);
+
+  // Highlight matching characters in a label — small QoL for fast scanning.
+  const highlight = (text) => {
+    if (!q) return text;
+    const lower = text.toLowerCase();
+    const qLower = q.toLowerCase();
+    const idx = lower.indexOf(qLower);
+    if (idx < 0) return text;
+    return (
+      <React.Fragment>
+        {text.slice(0, idx)}
+        <mark style={{background:'var(--accent-soft, rgba(196,107,77,0.18))',color:'inherit',padding:'0 1px',borderRadius:2}}>
+          {text.slice(idx, idx + q.length)}
+        </mark>
+        {text.slice(idx + q.length)}
+      </React.Fragment>
+    );
+  };
+
   React.useEffect(() => { setIdx(0); }, [q]);
   React.useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); onClose(); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); setIdx(i => Math.min(items.length - 1, i + 1)); }
       else if (e.key === 'ArrowUp')   { e.preventDefault(); setIdx(i => Math.max(0, i - 1)); }
-      else if (e.key === 'Enter')     { e.preventDefault(); const it = items[idx]; if (it) onSelectType(it.id); }
+      else if (e.key === 'Enter')     { e.preventDefault(); const it = items[idx]; if (it) { recordRecent(it.id); onSelectType(it.id); } }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -1882,6 +2023,33 @@ function CmdK({ onClose, onSelectType }) {
           />
         </div>
         <div className="cmdk-list">
+          {/* Recent — only visible when not searching, has actual recent picks */}
+          {recentItems.length > 0 && (
+            <React.Fragment>
+              <div className="cmdk-group-label" style={{padding:'8px 14px 4px',fontSize:10.5,fontWeight:700,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--text-faint)'}}>
+                Recent
+              </div>
+              {recentItems.map((it) => (
+                <div
+                  key={`recent-${it.id}`}
+                  className="cmdk-item"
+                  data-cat={it.def.cat}
+                  onClick={() => { recordRecent(it.id); onSelectType(it.id); }}
+                >
+                  <span className="ic">{FlowIcon[it.def.icon] || FlowIcon.Bolt}</span>
+                  <span className="meta">
+                    <span className="name">{it.def.label}</span>
+                    <span className="desc">{it.def.desc}</span>
+                  </span>
+                  <span className="kbd">recent</span>
+                </div>
+              ))}
+              <div style={{borderTop:'1px solid var(--border)',margin:'4px 0'}}/>
+              <div className="cmdk-group-label" style={{padding:'4px 14px',fontSize:10.5,fontWeight:700,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--text-faint)'}}>
+                All steps
+              </div>
+            </React.Fragment>
+          )}
           {items.length === 0 && <div className="cmdk-empty">No matching steps. Try a different search.</div>}
           {items.map((it, i) => (
             <div
@@ -1889,11 +2057,11 @@ function CmdK({ onClose, onSelectType }) {
               className={`cmdk-item ${i === idx ? 'active' : ''}`}
               data-cat={it.def.cat}
               onMouseEnter={() => setIdx(i)}
-              onClick={() => onSelectType(it.id)}
+              onClick={() => { recordRecent(it.id); onSelectType(it.id); }}
             >
               <span className="ic">{FlowIcon[it.def.icon] || FlowIcon.Bolt}</span>
               <span className="meta">
-                <span className="name">{it.def.label}</span>
+                <span className="name">{highlight(it.def.label)}</span>
                 <span className="desc">{it.def.desc}</span>
               </span>
               <span className="kbd">{it.cat.label}</span>

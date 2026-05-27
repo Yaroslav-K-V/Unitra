@@ -106,8 +106,8 @@ sudo apt-get install python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4
 ### Default: local Ollama
 
 ```bash
-ollama pull qwen2.5-coder           # recommended for test generation
-# or:  ollama pull llama3.3         # general-purpose
+ollama pull llama3.2                # matches the default in .env.example
+# or:  ollama pull qwen2.5-coder     # often better for test generation
 unitra doctor
 ```
 
@@ -115,7 +115,7 @@ unitra doctor
 
 ```env
 AI_PROVIDER=ollama
-AI_MODEL=qwen2.5-coder
+AI_MODEL=llama3.2
 OLLAMA_BASE_URL=http://localhost:11434/v1/
 ```
 
@@ -177,7 +177,7 @@ unitra run-tests --test-code "def test_smoke(): assert True"
 
 # Workspace flows
 unitra workspace init --root /path/to/repo
-unitra workspace status --root /path/to/repo --json
+unitra --json workspace status --root /path/to/repo
 unitra test generate --root /path/to/repo --repo --dry-run
 unitra test update --root /path/to/repo --changed --write
 unitra test fix-failures --root /path/to/repo --use-ai --use-ai-repair
@@ -196,7 +196,7 @@ unitra settings set --provider ollama --model qwen2.5-coder:7b
 ### Python tests
 
 ```bash
-python3 -m pytest tests/          # full suite (174+ tests)
+python3 -m pytest tests/          # full suite
 python3 -m pytest tests/test_services.py tests/test_cli.py -q
 ```
 
@@ -253,16 +253,21 @@ Four GitHub Actions workflows run on every push and PR to `main`:
 app.py                    desktop app entrypoint
 cli.py                    CLI entry-point shim
 routes/                   Flask API blueprints
+  _errors.py              shared error handlers (JSON + UI pages)
   _security.py            CSRF/Origin guard (before_request)
   _limiter.py             Flask-Limiter shared instance
+  _observability.py       request id + structured logging helpers
+  ai_diagnostics.py       AI backend diagnostics endpoints
   desktop.py              desktop-specific endpoints (open in Finder, tasks)
+  onboarding.py           onboarding helpers and UX endpoints
+  pages.py                HTML pages (desktop shell + SPA loader)
   generate.py             test generation endpoints
   runner.py               /run-tests endpoint
   flow_library.py         /api/flows — persistent flow library
   flow_history.py         /api/flow-history — run history
   workspace.py            workspace management endpoints
 src/                      core Python: CLI, TUI, services, infrastructure
-  cli.py                  click CLI commands
+  cli.py                  argparse CLI commands
   parser.py               AST parser (parse_functions, parse_classes)
   generator.py            template-based test generator
   application/            services, models, exceptions, AI policy
@@ -287,10 +292,16 @@ data/                     runtime data (flows.json, run history) — gitignored
 
 ## Security
 
+See [SECURITY.md](SECURITY.md) for the full policy.
+
+### Key Points
 - All state-changing API endpoints require `Origin` or `Referer` to be a loopback address (CSRF guard)
 - Rate limiting: `/run-tests` 20 req/min · generation endpoints 10 req/min
-- Bandit scans on every push and weekly cron
-- npm audit on every push (fails on high/critical vulnerabilities)
+- **Secret scanning**: Gitleaks runs on every commit (pre-commit) and in CI
+- Python security: Bandit + `pip-audit` on every push
+- JS dependencies: `npm audit` (high/critical) on every push
+
+**Never commit real API keys.** Use `.env.example` as a template only. Both `.env*` and `data/` are gitignored.
 
 ---
 

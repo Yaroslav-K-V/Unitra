@@ -1,0 +1,34 @@
+# Gitleaks configuration for Unitra
+# https://github.com/gitleaks/gitleaks
+
+[extend]
+useDefault = true
+
+# Allowlist — things that look like secrets but are not real
+[[allowlists]]
+description = "Allow example/placeholder secrets"
+regexes = [
+  '''your_openai_key_here''',
+  '''sk-or-v1-.*example''',
+  '''sk-proj-.*example''',
+]
+
+[[allowlists]]
+description = "Allow .env.example and documentation"
+paths = [
+  '''\.env\.example''',
+  '''README\.md''',
+  '''CHANGELOG\.md''',
+]
+
+[[allowlists]]
+description = "Allow test fixtures and sample data"
+paths = [
+  '''tests/''',
+  '''test_samples/''',
+]
+
+# You can add more rules here if you use other providers (Anthropic, Gemini, etc.)
+# [[rules]]
+# id = "anthropic-api-key"
+# ... etc

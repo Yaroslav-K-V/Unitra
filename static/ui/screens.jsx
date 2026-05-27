@@ -1076,35 +1076,66 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
   };
   const meta = PROVIDER_META[provider] || PROVIDER_META.Ollama;
 
+  // Hits the dedicated diagnostic endpoint that pings the provider's /models
+  // endpoint — cheap (~100ms), free, and doesn't burn LLM context.  Replaces
+  // the old approach that ran a full /generate-ai call just to check.
   const testConnection = async () => {
     setTestState({ status: 'busy' });
-    const t0 = performance.now();
     try {
-      const res = await Promise.race([
-        fetch('/generate-ai', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: 'def add(a, b):\n    return a + b\n' }),
-        }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout (30s)')), 30000)),
-      ]);
-      const ms = Math.round(performance.now() - t0);
-      if (!res.ok) {
-        const err = await parseApiError(res);
-        setTestState({ status: 'err', ms, msg: formatApiError(err, { debug }), code: err.code });
+      const body = {
+        provider: PROVIDER_TO_BACKEND[provider] || provider.toLowerCase(),
+      };
+      if (apiKey) body.api_key = apiKey;
+      if (baseUrl.trim()) body.base_url = baseUrl.trim();
+      const res = await fetch('/api/ai/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.code === 'VALIDATION') {
+        setTestState({ status: 'err', ms: data.ms || 0,
+          msg: formatApiError(data, { debug }), code: data.code });
         return;
       }
-      const data = await res.json().catch(() => ({}));
-      if (data.error) {
-        setTestState({ status: 'err', ms, msg: formatApiError(data, { debug }), code: data.code });
+      if (data.status === 'ok') {
+        setTestState({ status: 'ok', ms: data.ms,
+          msg: `${data.models_count} model${data.models_count === 1 ? '' : 's'} available` });
+        // Connection works — refresh the cached catalogue so the model
+        // picker shows the latest names.
+        fetchModels({ fresh: true }).catch(() => {});
       } else {
-        const n = data.tests_generated || 0;
-        setTestState({ status: 'ok', ms, msg: `${n} test${n === 1 ? '' : 's'} generated` });
+        // auth_failed / misconfigured / unreachable — show what to do
+        setTestState({
+          status: 'err', ms: data.ms || 0, code: data.status,
+          msg: `${data.error || data.status}  ·  ${data.action || ''}`.trim(),
+        });
       }
     } catch (err) {
-      setTestState({ status: 'err', ms: Math.round(performance.now() - t0), msg: err.message || String(err) });
+      setTestState({ status: 'err', ms: 0, msg: err.message || String(err) });
     }
   };
+
+  // Live model catalogue from /api/ai/models (cached 1h server-side).  Falls
+  // back to the hardcoded PROVIDERS[provider] list when the call fails or
+  // returns empty (e.g. no API key set yet).
+  const [liveModels, setLiveModels] = React.useState([]);
+  const fetchModels = React.useCallback(async ({ fresh = false } = {}) => {
+    try {
+      const p = PROVIDER_TO_BACKEND[provider] || provider.toLowerCase();
+      const url = `/api/ai/models?provider=${encodeURIComponent(p)}${fresh ? '&fresh=1' : ''}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.json();
+      setLiveModels(Array.isArray(data.models) ? data.models : []);
+    } catch { /* swallow — fall through to PROVIDERS[provider] */ }
+  }, [provider]);
+
+  // List shown in the datalist suggestions.  Live takes precedence.
+  const modelSuggestions = liveModels.length
+    ? liveModels.map(m => m.id)
+    : (PROVIDERS[provider] || []);
+
   const hydratedRef = React.useRef(false);
 
   // Hydrate from Flask backend on mount.
@@ -1150,7 +1181,18 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
     setApiKey('');
     setBaseUrl('');  // reset per-provider override; each provider has its own key in .env
     setTestState(null);
-  }, [provider]);
+    setLiveModels([]);
+    // Try to fetch the live catalogue for the new provider (silently
+    // falls back to the static PROVIDERS[provider] list if no key set).
+    fetchModels();
+  }, [provider, fetchModels]);
+
+  // Initial model-list load once we've hydrated from the backend.
+  React.useEffect(() => {
+    if (!hydratedRef.current) return;
+    fetchModels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydratedRef.current]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -1208,9 +1250,35 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
           <p className="subtitle">Keys live in <code style={{fontFamily:'JetBrains Mono,monospace',background:'var(--meta-bg)',padding:'2px 6px',borderRadius:4}}>.env</code>. Model picks are persisted to <code style={{fontFamily:'JetBrains Mono,monospace',background:'var(--meta-bg)',padding:'2px 6px',borderRadius:4}}>.unitra/config.toml</code>. These are the <strong style={{color:'var(--text)'}}>defaults</strong> — any AI step in a flow can override them on the node.</p>
         </div>
 
-        <section className="settings-panel workspace-card">
+        {/* Sticky side-nav for long settings page.  Hidden on narrow viewports
+            via CSS @media; on wide screens, sticks below the topbar. */}
+        <div style={{display:'flex',gap:24,alignItems:'flex-start'}}>
+          <aside className="settings-toc" aria-label="Settings sections" style={{
+            position:'sticky',top:24,width:160,flexShrink:0,
+            display:'flex',flexDirection:'column',gap:2,
+            fontSize:13,
+          }}>
+            {[
+              ['settings-provider',   'Provider'],
+              ['settings-model',      'Model'],
+              ['settings-api',        'API & Endpoint'],
+              ['settings-policy',     'AI behavior'],
+              ['settings-appearance', 'Appearance'],
+              ['settings-debug',      'Debug'],
+            ].map(([id, label]) => (
+              <a key={id} href={`#${id}`} style={{
+                padding:'7px 10px',borderRadius:6,
+                color:'var(--text-muted)',textDecoration:'none',
+                borderLeft:'2px solid transparent',
+              }}
+                 onMouseEnter={e => { e.currentTarget.style.color = 'var(--text)'; e.currentTarget.style.background = 'var(--meta-bg)'; }}
+                 onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.background = 'transparent'; }}
+              >{label}</a>
+            ))}
+          </aside>
+        <section className="settings-panel workspace-card" style={{flex:1,minWidth:0}}>
           <form className="settings-form" onSubmit={handleSave}>
-            <div className="settings-group">
+            <div className="settings-group" id="settings-provider">
               <label className="section-label">Provider</label>
               <select className="settings-select" value={provider} onChange={e=>setProvider(e.target.value)}>
                 {Object.keys(PROVIDERS).map(p=><option key={p}>{p}</option>)}
@@ -1224,15 +1292,28 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               }</span>}
             </div>
 
-            <div className="settings-group">
-              <label className="section-label">Model</label>
+            <div className="settings-group" id="settings-model">
+              <label className="section-label">
+                Model
+                {liveModels.length > 0 && (
+                  <span style={{color:'var(--text-muted)',fontWeight:400,fontSize:11,marginLeft:6}}>
+                    ({liveModels.length} available from {provider})
+                  </span>
+                )}
+              </label>
               <input className="settings-input" value={model} onChange={e=>setModel(e.target.value)} list="settings-model-list"/>
-              <datalist id="settings-model-list">{PROVIDERS[provider]?.map(m=><option key={m} value={m}/>)}</datalist>
-              {hints && <span className="settings-hint">Pick from suggestions or type a model name the provider supports.</span>}
+              <datalist id="settings-model-list">
+                {modelSuggestions.map(m => <option key={m} value={m}/>)}
+              </datalist>
+              {hints && <span className="settings-hint">
+                {liveModels.length
+                  ? 'Live catalogue from the provider. Type a custom name to override.'
+                  : 'Curated suggestions — type any model the provider supports.'}
+              </span>}
             </div>
 
             {/* API key field — always rendered; label/hint adapt per provider */}
-            <div className="settings-group">
+            <div className="settings-group" id="settings-api">
               <label className="section-label">
                 {meta.apiKeyLabel}
                 {apiKeySet && <span style={{color:'var(--text-muted)',fontWeight:400,fontSize:11,marginLeft:6}}>(set — leave blank to keep)</span>}
@@ -1268,7 +1349,7 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               />
               {hints && <span className="settings-hint">{meta.baseUrlHint}</span>}
             </div>
-            <div className="settings-group">
+            <div className="settings-group" id="settings-policy">
               <label className="section-label">AI behavior</label>
               {[
                 {label:'Generation',opts:['on','off'],val:genPolicy,set:setGenPolicy},
@@ -1300,7 +1381,7 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
                 Show inline helper copy across the app
               </label>
             </div>
-            <div className="settings-group">
+            <div className="settings-group" id="settings-debug">
               <label className="section-label">Debug mode</label>
               <label style={{display:'flex',gap:10,alignItems:'center',fontSize:13.5,color:'var(--text-muted)'}}>
                 <input type="checkbox" checked={!!debug} onChange={onToggleDebug} style={{accentColor:'var(--accent)'}}/>
@@ -1308,7 +1389,7 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
               </label>
               {hints && <span className="settings-hint">When on, error toasts expose technical details for faster diagnosis.</span>}
             </div>
-            <div className="settings-group">
+            <div className="settings-group" id="settings-appearance">
               <label className="section-label">Accent color</label>
               <div style={{display:'flex',gap:8,marginTop:6,flexWrap:'wrap'}}>
                 {ACCENTS.map(a => (
@@ -1358,6 +1439,7 @@ function Settings({ useAI, onToggleAI, hints, onToggleHints, accent, onAccent, d
             <p style={{color:'var(--text-muted)',fontSize:12.5,marginTop:4,lineHeight:1.6}}>Unitra never sends your source code to remote services unless you've configured an API key and explicitly triggered an AI action.</p>
           </div>
         </section>
+        </div>{/* /flex wrapper for TOC + panel */}
       </div>
     </main>
   );

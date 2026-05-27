@@ -6,7 +6,6 @@ from flask import Blueprint, jsonify, request
 
 log = logging.getLogger(__name__)
 
-from src.application.exceptions import DependencyError, ValidationError
 from src.application.ai_policy import AiPolicy
 from src.application.workspace_models import TestTarget
 from src.config import APP_ROOT
@@ -191,11 +190,10 @@ def _target_from_body(body: dict, root_path: str) -> TestTarget:
 
 @workspace_bp.route("/workspace/init", methods=["POST"])
 def workspace_init():
+    # ValidationError / DependencyError / TimeoutError → structured response
+    # via app-level handler in routes/_errors.py.  No per-route wrapper needed.
     root = request.get_json().get("root", ".")
-    try:
-        config = _container_for_root(root).workspace.init_workspace(root)
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    config = _container_for_root(root).workspace.init_workspace(root)
     _invalidate_workspace_cache(root)
     return jsonify(to_dict(config))
 
@@ -203,38 +201,25 @@ def workspace_init():
 @workspace_bp.route("/workspace/status", methods=["GET"])
 def workspace_status():
     root = request.args.get("root", ".")
-    try:
-        payload = _cached_payload(
-            root,
-            "status",
-            lambda: serialize_workspace_status(_container_for_root(root).workspace.status()),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    payload = _cached_payload(
+        root,
+        "status",
+        lambda: serialize_workspace_status(_container_for_root(root).workspace.status()),
+    )
     return jsonify(payload)
 
 
 @workspace_bp.route("/workspace/dashboard", methods=["GET"])
 def workspace_dashboard():
     root = request.args.get("root", ".")
-    try:
-        payload = _cached_payload(
-            root,
-            "dashboard",
-            lambda: _workspace_dashboard_payload(root),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    payload = _cached_payload(root, "dashboard", lambda: _workspace_dashboard_payload(root))
     return jsonify(payload)
 
 
 @workspace_bp.route("/workspace/jobs", methods=["GET"])
 def workspace_jobs():
     root = request.args.get("root", ".")
-    try:
-        payload = _cached_payload(root, "jobs", lambda: _container_for_root(root).jobs.list_jobs())
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    payload = _cached_payload(root, "jobs", lambda: _container_for_root(root).jobs.list_jobs())
     return jsonify(payload)
 
 
@@ -242,14 +227,7 @@ def workspace_jobs():
 def workspace_runs():
     root = request.args.get("root", ".")
     limit = request.args.get("limit", default=5, type=int)
-    try:
-        payload = _cached_payload(
-            root,
-            f"runs:{limit}",
-            lambda: _workspace_runs_for_root(root, limit),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    payload = _cached_payload(root, f"runs:{limit}", lambda: _workspace_runs_for_root(root, limit))
     return jsonify(payload)
 
 
@@ -261,49 +239,39 @@ def _workspace_runs_for_root(root: str, limit: int):
 @workspace_bp.route("/workspace/agent-profile", methods=["GET"])
 def workspace_agent_profile():
     root = request.args.get("root", ".")
-    try:
-        container = _container_for_root(root)
-        policy_state = _workspace_policy_state(container)
-        payload = _cached_payload(
-            root,
-            "agent-profile",
-            lambda: serialize_agent_profile(
-                container.workspace.active_agent_profile(),
-                effective_ai_policy=policy_state["effective_ai_policy"],
-                global_ai_policy=policy_state["global_ai_policy"],
-                workspace_ai_policy=policy_state["workspace_ai_policy"],
-                ai_policy_source=policy_state["ai_policy_source"],
-            ),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    container = _container_for_root(root)
+    policy_state = _workspace_policy_state(container)
+    payload = _cached_payload(
+        root,
+        "agent-profile",
+        lambda: serialize_agent_profile(
+            container.workspace.active_agent_profile(),
+            effective_ai_policy=policy_state["effective_ai_policy"],
+            global_ai_policy=policy_state["global_ai_policy"],
+            workspace_ai_policy=policy_state["workspace_ai_policy"],
+            ai_policy_source=policy_state["ai_policy_source"],
+        ),
+    )
     return jsonify(payload)
 
 
 @workspace_bp.route("/workspace/ai-policy", methods=["GET"])
 def workspace_ai_policy():
     root = request.args.get("root", ".")
-    try:
-        container = _container_for_root(root)
-        payload = _serialize_ai_policy_state(_workspace_policy_state(container))
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
-    return jsonify(payload)
+    container = _container_for_root(root)
+    return jsonify(_serialize_ai_policy_state(_workspace_policy_state(container)))
 
 
 @workspace_bp.route("/workspace/ai-backend", methods=["POST"])
 def workspace_ai_backend_save():
     body = request.get_json()
     root = body.get("root", ".")
-    try:
-        container = _container_for_root(root)
-        payload = container.workspace.save_ai_backend(
-            provider=body.get("provider", "ollama"),
-            model=body.get("model", ""),
-            base_url=body.get("base_url", ""),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    container = _container_for_root(root)
+    payload = container.workspace.save_ai_backend(
+        provider=body.get("provider", "ollama"),
+        model=body.get("model", ""),
+        base_url=body.get("base_url", ""),
+    )
     _invalidate_workspace_cache(root)
     return jsonify(payload)
 
@@ -312,45 +280,37 @@ def workspace_ai_backend_save():
 def workspace_ai_policy_save():
     body = request.get_json()
     root = body.get("root", ".")
-    try:
-        container = _container_for_root(root)
-        payload = _serialize_ai_policy_state(
-            container.workspace.save_ai_policy(
-                getattr(container.config, "ai_policy", AiPolicy()),
-                inherit=bool(body.get("inherit", True)),
-                policy_values=body.get("ai_policy", {}),
-            )
+    container = _container_for_root(root)
+    payload = _serialize_ai_policy_state(
+        container.workspace.save_ai_policy(
+            getattr(container.config, "ai_policy", AiPolicy()),
+            inherit=bool(body.get("inherit", True)),
+            policy_values=body.get("ai_policy", {}),
         )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    )
     _invalidate_workspace_cache(root)
     return jsonify(payload)
 
 
 @workspace_bp.route("/workspace/job/run", methods=["POST"])
 def workspace_job_run():
+    from routes._observability import log_event
+
     body = request.get_json()
     root = body.get("root", ".")
     job_name = body.get("name", "")
-    log.info("workspace job run: job=%r root=%r", job_name, root)
-    try:
-        jobs = _container_for_root(root).jobs
-        result = jobs.run_job(
-            body.get("name", ""),
-            target_value=body.get("target", ""),
-            output_policy=body.get("output_policy", ""),
-            use_ai_generation=bool(body.get("use_ai_generation", False)),
-            use_ai_repair=bool(body.get("use_ai_repair", False)),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except DependencyError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except TimeoutError as exc:
-        return jsonify({"error": str(exc)}), 408
+    log_event("workspace_job_run_start", job=job_name, root=root)
+    jobs = _container_for_root(root).jobs
+    result = jobs.run_job(
+        body.get("name", ""),
+        target_value=body.get("target", ""),
+        output_policy=body.get("output_policy", ""),
+        use_ai_generation=bool(body.get("use_ai_generation", False)),
+        use_ai_repair=bool(body.get("use_ai_repair", False)),
+    )
     _invalidate_workspace_cache(root)
     rc = getattr(getattr(result, "run", None), "returncode", None)
-    log.info("workspace job run: job=%r done returncode=%s", job_name, rc)
+    log_event("workspace_job_run_done", job=job_name, returncode=rc)
     return jsonify(_job_payload(result))
 
 
@@ -359,24 +319,17 @@ def workspace_guided_plan():
     body = request.get_json()
     root = body.get("root", ".")
     workflow_source = body.get("workflow_source", "core")
-    try:
-        container = _container_for_root(root)
-        if workflow_source == "job":
-            guided = container.guided.create_job_run(body.get("workflow_name", "") or body.get("job_name", ""))
-        else:
-            guided = container.guided.create_core_run(_target_from_body(body, root))
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except DependencyError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except TimeoutError as exc:
-        return jsonify({"error": str(exc)}), 408
+    container = _container_for_root(root)
+    if workflow_source == "job":
+        guided = container.guided.create_job_run(body.get("workflow_name", "") or body.get("job_name", ""))
+    else:
+        guided = container.guided.create_core_run(_target_from_body(body, root))
+    payload = serialize_run_history_record(
+        guided.history_id,
+        container.workspace.get_run(guided.history_id),
+        model=container.config.ai_model,
+        run_loader=lambda child_id: container.workspace.get_run(child_id),
+    )
     _invalidate_workspace_cache(root)
     return jsonify(payload)
 
@@ -388,31 +341,24 @@ def workspace_guided_step():
     action = body.get("action", "approve")
     history_id = body.get("history_id", "")
     step_id = body.get("step_id", "")
-    try:
-        container = _container_for_root(root)
-        if action == "skip":
-            guided = container.guided.skip_step(history_id, step_id)
-        elif action == "reject":
-            guided = container.guided.reject_step(history_id, step_id)
-        else:
-            guided = container.guided.approve_step(
-                history_id,
-                step_id,
-                use_ai_generation=bool(body.get("use_ai_generation", False)),
-                use_ai_repair=bool(body.get("use_ai_repair", False)),
-            )
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
+    container = _container_for_root(root)
+    if action == "skip":
+        guided = container.guided.skip_step(history_id, step_id)
+    elif action == "reject":
+        guided = container.guided.reject_step(history_id, step_id)
+    else:
+        guided = container.guided.approve_step(
+            history_id,
+            step_id,
+            use_ai_generation=bool(body.get("use_ai_generation", False)),
+            use_ai_repair=bool(body.get("use_ai_repair", False)),
         )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except DependencyError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except TimeoutError as exc:
-        return jsonify({"error": str(exc)}), 408
+    payload = serialize_run_history_record(
+        guided.history_id,
+        container.workspace.get_run(guided.history_id),
+        model=container.config.ai_model,
+        run_loader=lambda child_id: container.workspace.get_run(child_id),
+    )
     _invalidate_workspace_cache(root)
     return jsonify(payload)
 
@@ -421,16 +367,13 @@ def workspace_guided_step():
 def workspace_guided_run():
     root = request.args.get("root", ".")
     history_id = request.args.get("history_id", "")
-    try:
-        container = _container_for_root(root)
-        payload = serialize_run_history_record(
-            history_id,
-            container.workspace.get_run(history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    container = _container_for_root(root)
+    payload = serialize_run_history_record(
+        history_id,
+        container.workspace.get_run(history_id),
+        model=container.config.ai_model,
+        run_loader=lambda child_id: container.workspace.get_run(child_id),
+    )
     return jsonify(payload)
 
 
@@ -455,28 +398,17 @@ def _workspace_test_action(action: str):
     target = _target_from_body(body, root)
     write = bool(body.get("write", False))
     jobs = _container_for_root(root).jobs
-    try:
-        if action == "generate":
-            result = jobs.generate_tests(
-                target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False))
-            )
-        elif action == "update":
-            result = jobs.update_tests(
-                target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False))
-            )
-        else:
-            result = jobs.fix_failed_tests(
-                target,
-                write=write,
-                use_ai_generation=bool(body.get("use_ai_generation", False)),
-                use_ai_repair=bool(body.get("use_ai_repair", False)),
-            )
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except DependencyError as exc:
-        return jsonify({"error": str(exc)}), 400
-    except TimeoutError as exc:
-        return jsonify({"error": str(exc)}), 408
+    if action == "generate":
+        result = jobs.generate_tests(target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False)))
+    elif action == "update":
+        result = jobs.update_tests(target, write=write, use_ai_generation=bool(body.get("use_ai_generation", False)))
+    else:
+        result = jobs.fix_failed_tests(
+            target,
+            write=write,
+            use_ai_generation=bool(body.get("use_ai_generation", False)),
+            use_ai_repair=bool(body.get("use_ai_repair", False)),
+        )
     _invalidate_workspace_cache(root)
     return jsonify(_job_payload(result))
 

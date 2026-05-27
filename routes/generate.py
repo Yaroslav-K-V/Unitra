@@ -56,19 +56,18 @@ def scan_count():
 @generate_bp.route("/generate", methods=["POST"])
 @limiter.limit("10 per minute")
 def generate():
+    from routes._observability import log_event
+
     data = request.get_json()
     code = data.get("code", "")
-    log.info("generate: %d chars of source code", len(code))
-    try:
-        result = get_container().generation.generate_from_code(code)
-    except ValidationError as exc:
-        log.warning("generate: validation error — %s", exc)
-        return jsonify({"error": str(exc)}), 400
-    log.info(
-        "generate: OK — %d function(s), %d class(es), %d test(s)",
-        getattr(result, "functions_found", 0),
-        getattr(result, "classes_found", 0),
-        getattr(result, "tests_generated", 0),
+    log_event("generate_request", chars=len(code))
+    # ValidationError → app-level handler returns structured 400
+    result = get_container().generation.generate_from_code(code)
+    log_event(
+        "generate_ok",
+        functions=getattr(result, "functions_found", 0),
+        classes=getattr(result, "classes_found", 0),
+        tests=getattr(result, "tests_generated", 0),
     )
     return jsonify(result.__dict__)
 

@@ -59,6 +59,8 @@ from routes.runner import runner_bp
 from routes.workspace import workspace_bp
 from routes.flow_history import flow_history_bp
 from routes.flow_library import flow_library_bp
+from routes.ai_diagnostics import ai_diagnostics_bp
+from routes.onboarding import onboarding_bp
 from src.api import Api
 from src.config import load_config
 import webview
@@ -77,6 +79,8 @@ def create_app() -> Flask:
     flask_app.register_blueprint(workspace_bp)
     flask_app.register_blueprint(flow_history_bp)
     flask_app.register_blueprint(flow_library_bp)
+    flask_app.register_blueprint(ai_diagnostics_bp)
+    flask_app.register_blueprint(onboarding_bp)
     return flask_app
 
 

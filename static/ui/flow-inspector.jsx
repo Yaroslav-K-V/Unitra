@@ -31,18 +31,61 @@ function RevealButton({ path }) {
   );
 }
 
-function FlowInspector({ node, onClose, onChange, onRename, runStatus }) {
+function FlowInspector({ node, onClose, onChange, onRename, runStatus, workflow, onAutoLayout, onClearFlow, onExport, lastRunMs }) {
   const [tab, setTab] = React.useState('params');
 
   React.useEffect(() => { setTab('params'); }, [node?.id]);
 
   if (!node) {
+    // Stats-first empty state: instead of a giant "Nothing selected" icon,
+    // show flow stats + quick actions.  More useful than an arrow icon
+    // pointing at the canvas.
+    const nodeCount = workflow?.nodes?.length || 0;
+    const edgeCount = workflow?.edges?.length || 0;
+    const executableCount = (workflow?.nodes || []).filter(n => {
+      const def = (typeof NODE_TYPES !== 'undefined') ? NODE_TYPES[n.type] : null;
+      return def && !def.noExecute;
+    }).length;
+    const lastRun = lastRunMs ? `${(Date.now() - lastRunMs) < 60000 ? Math.round((Date.now() - lastRunMs) / 1000) + 's' : Math.round((Date.now() - lastRunMs) / 60000) + 'm'} ago` : null;
+
     return (
       <aside className="flow-inspector" data-screen-label="Inspector">
-        <div className="fi-no-selection">
-          <div className="ic">{FlowIcon.Cursor}</div>
-          <h3>Nothing selected</h3>
-          <p>Click a node to configure it, or drop a new step from the left sidebar onto the canvas.</p>
+        <div className="fi-empty" style={{padding:'18px 20px'}}>
+          <div style={{fontSize:11,fontWeight:700,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--text-faint)',marginBottom:12}}>
+            Flow overview
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginBottom:16}}>
+            <Stat label="Steps" value={nodeCount}/>
+            <Stat label="Connections" value={edgeCount}/>
+            <Stat label="Executable" value={executableCount}/>
+            <Stat label="Last run" value={lastRun || '—'}/>
+          </div>
+          {nodeCount === 0 ? (
+            <p style={{fontSize:13,color:'var(--text-muted)',margin:'12px 0 16px',lineHeight:1.5}}>
+              Drag a step from the left sidebar onto the canvas, or press <kbd className="kbd-inline">⌘K</kbd> to pick from the palette.
+            </p>
+          ) : (
+            <p style={{fontSize:13,color:'var(--text-muted)',margin:'12px 0 16px',lineHeight:1.5}}>
+              Click any step on the canvas to configure it.
+            </p>
+          )}
+          <div style={{display:'flex',flexDirection:'column',gap:6}}>
+            {nodeCount > 0 && (
+              <button type="button" className="fi-quick-action" onClick={onAutoLayout}>
+                {FlowIcon.Sparkle} Auto-layout
+              </button>
+            )}
+            {nodeCount > 0 && (
+              <button type="button" className="fi-quick-action" onClick={onExport}>
+                {FlowIcon.Save} Export as JSON
+              </button>
+            )}
+            {nodeCount > 0 && (
+              <button type="button" className="fi-quick-action danger" onClick={onClearFlow}>
+                {FlowIcon.Trash} Clear flow
+              </button>
+            )}
+          </div>
         </div>
       </aside>
     );
@@ -78,6 +121,21 @@ function FlowInspector({ node, onClose, onChange, onRename, runStatus }) {
         {tab === 'advanced' && <AdvancedForm node={node} set={set}/>}
       </div>
     </aside>
+  );
+}
+
+// ── Empty-state stat tile (used by FlowInspector's no-selection view) ────
+function Stat({ label, value }) {
+  return (
+    <div style={{
+      background: 'var(--card-alt)',
+      border: '1px solid var(--border)',
+      borderRadius: 8,
+      padding: '10px 12px',
+    }}>
+      <div style={{fontSize:11,color:'var(--text-faint)',marginBottom:2,letterSpacing:'.04em'}}>{label}</div>
+      <div style={{fontSize:18,fontWeight:700,color:'var(--text)',fontVariantNumeric:'tabular-nums'}}>{value}</div>
+    </div>
   );
 }
 
