@@ -187,10 +187,7 @@ def _get_openai_client(
 ) -> "OpenAI":
     """Return a cached OpenAI client configured for the given provider."""
     if OpenAI is None:
-        raise EnvironmentError(
-            "The 'openai' package is required for AI features. "
-            "Install it with: pip install openai"
-        )
+        raise EnvironmentError("The 'openai' package is required for AI features. Install it with: pip install openai")
 
     resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
         provider=provider,
@@ -216,6 +213,38 @@ def _get_openai_client(
     return client
 
 
+def _prepare_chat_call(
+    system_prompt: str,
+    user_content: str,
+    *,
+    provider: str = "",
+    model: str = "",
+    temperature: float = None,
+    base_url: str = "",
+):
+    """Resolve the client, model, temperature and messages for a chat completion.
+
+    Shared by :func:`_call_llm` and :func:`_stream_llm` so the provider/model/
+    temperature resolution lives in one place.
+    """
+    client = _get_openai_client(provider=provider, base_url=base_url)
+
+    _resolve_provider_config(
+        provider=provider,
+        api_key="",
+        base_url=base_url,
+    )
+    effective_model = (
+        model or os.getenv("AI_MODEL") or os.getenv("OLLAMA_MODEL") or os.getenv("OPENAI_MODEL") or AI_MODEL
+    )
+    effective_temperature = AI_TEMPERATURE if temperature is None else temperature
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_content},
+    ]
+    return client, effective_model, effective_temperature, messages
+
+
 def _call_llm(
     system_prompt: str,
     user_content: str,
@@ -226,25 +255,19 @@ def _call_llm(
     base_url: str = "",
 ) -> str:
     """Make a single chat completion call using the OpenAI-compatible client."""
-    client = _get_openai_client(provider=provider, base_url=base_url)
-
-    resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
+    client, effective_model, effective_temperature, messages = _prepare_chat_call(
+        system_prompt,
+        user_content,
         provider=provider,
-        api_key="",
+        model=model,
+        temperature=temperature,
         base_url=base_url,
     )
-    effective_model = (
-        model or os.getenv("AI_MODEL") or os.getenv("OLLAMA_MODEL") or os.getenv("OPENAI_MODEL") or AI_MODEL
-    )
-    effective_temperature = AI_TEMPERATURE if temperature is None else temperature
 
     resp = client.chat.completions.create(
         model=effective_model,
         temperature=effective_temperature,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content},
-        ],
+        messages=messages,
     )
     return (resp.choices[0].message.content or "").strip()
 
@@ -259,25 +282,19 @@ def _stream_llm(
     base_url: str = "",
 ):
     """Stream tokens from an OpenAI-compatible chat completion."""
-    client = _get_openai_client(provider=provider, base_url=base_url)
-
-    resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
+    client, effective_model, effective_temperature, messages = _prepare_chat_call(
+        system_prompt,
+        user_content,
         provider=provider,
-        api_key="",
+        model=model,
+        temperature=temperature,
         base_url=base_url,
     )
-    effective_model = (
-        model or os.getenv("AI_MODEL") or os.getenv("OLLAMA_MODEL") or os.getenv("OPENAI_MODEL") or AI_MODEL
-    )
-    effective_temperature = AI_TEMPERATURE if temperature is None else temperature
 
     stream = client.chat.completions.create(
         model=effective_model,
         temperature=effective_temperature,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content},
-        ],
+        messages=messages,
         stream=True,
     )
     for chunk in stream:
@@ -332,20 +349,28 @@ def _resolve_provider_config(
 
 # (old _get_chain removed — replaced by direct _call_llm / _stream_llm using openai SDK)
 
+_NO_DEFINITIONS_MESSAGE = "# No functions or classes found."
 
-def run_agent(
-    source_code: str,
-    provider: str = "",
-    model: str = "",
-    temperature: float = None,
-    max_context: int = None,
-    base_url: str = "",
-) -> str:
-    """Parse code locally, then improve tests with a single LLM call."""
+
+def _truncate_to_context(text: str, max_context: int = None) -> str:
+    """Clip ``text`` to the effective context budget, appending a marker."""
+    effective_max_context = AI_MAX_CONTEXT if max_context is None else max_context
+    if len(text) > effective_max_context:
+        return text[:effective_max_context] + "\n# ... (truncated)"
+    return text
+
+
+def _build_generation_context(source_code: str, max_context: int = None):
+    """Parse ``source_code`` and build the LLM prompt context.
+
+    Returns ``(context, base_tests)``.  ``context`` is ``None`` when the source
+    has no functions or classes.  Shared by :func:`run_agent` and
+    :func:`stream_agent`.
+    """
     functions = parse_functions(source_code)
     classes = parse_classes(source_code)
     if not functions and not classes:
-        return "# No functions or classes found."
+        return None, ""
 
     base_tests = generate_test_module(functions, classes)
 
@@ -368,10 +393,21 @@ def run_agent(
     if class_summary:
         summary_parts.append(f"Classes:\n{class_summary}")
     context = "\n\n".join(summary_parts) + f"\n\nBase scaffold:\n{base_tests}"
+    return _truncate_to_context(context, max_context), base_tests
 
-    effective_max_context = AI_MAX_CONTEXT if max_context is None else max_context
-    if len(context) > effective_max_context:
-        context = context[:effective_max_context] + "\n# ... (truncated)"
+
+def run_agent(
+    source_code: str,
+    provider: str = "",
+    model: str = "",
+    temperature: float = None,
+    max_context: int = None,
+    base_url: str = "",
+) -> str:
+    """Parse code locally, then improve tests with a single LLM call."""
+    context, base_tests = _build_generation_context(source_code, max_context)
+    if context is None:
+        return _NO_DEFINITIONS_MESSAGE
 
     output: str = _call_with_retry(
         lambda: _call_llm(
@@ -400,10 +436,7 @@ def run_repair_agent(
     max_context: int = None,
     base_url: str = "",
 ) -> str:
-    payload = json.dumps(context, ensure_ascii=False, indent=2)
-    effective_max_context = AI_MAX_CONTEXT if max_context is None else max_context
-    if len(payload) > effective_max_context:
-        payload = payload[:effective_max_context] + "\n# ... (truncated)"
+    payload = _truncate_to_context(json.dumps(context, ensure_ascii=False, indent=2), max_context)
     output: str = _call_with_retry(
         lambda: _call_llm(
             REPAIR_SYSTEM_PROMPT,
@@ -426,37 +459,10 @@ def stream_agent(
     base_url: str = "",
 ):
     """Like run_agent but yields string tokens for SSE streaming."""
-    functions = parse_functions(source_code)
-    classes = parse_classes(source_code)
-    if not functions and not classes:
-        yield "# No functions or classes found."
+    context, _ = _build_generation_context(source_code, max_context)
+    if context is None:
+        yield _NO_DEFINITIONS_MESSAGE
         return
-
-    base_tests = generate_test_module(functions, classes)
-
-    func_summary = "\n".join(
-        f"- {f.name}({', '.join(f.args)})"
-        + (f" -> {f.return_annotation}" if f.return_annotation else "")
-        + (f"\n  docstring: {f.docstring[:120]}" if f.docstring else "")
-        for f in functions
-        if not f.is_method
-    )
-    class_summary = "\n".join(
-        f"- class {c.name}({', '.join(c.base_classes) or ''}):"
-        f" __init__({', '.join(c.constructor_args)})"
-        f" | methods: {', '.join(m.name for m in c.methods)}"
-        for c in classes
-    )
-    summary_parts = []
-    if func_summary:
-        summary_parts.append(f"Functions:\n{func_summary}")
-    if class_summary:
-        summary_parts.append(f"Classes:\n{class_summary}")
-    context = "\n\n".join(summary_parts) + f"\n\nBase scaffold:\n{base_tests}"
-
-    effective_max_context = AI_MAX_CONTEXT if max_context is None else max_context
-    if len(context) > effective_max_context:
-        context = context[:effective_max_context] + "\n# ... (truncated)"
 
     yield from _stream_llm(
         SYSTEM_PROMPT,

@@ -155,6 +155,20 @@ def serialize_run_history_record(
     return serialize_job_history_record(run_id, payload, model=model)
 
 
+def serialize_container_run(container, history_id: str) -> Dict[str, Any]:
+    """Serialize the run history record ``history_id`` stored in ``container``.
+
+    Resolves the model and a run loader from the container's workspace/config so
+    callers don't repeat the same boilerplate.
+    """
+    return serialize_run_history_record(
+        history_id,
+        container.workspace.get_run(history_id),
+        model=container.config.ai_model,
+        run_loader=lambda child_id: container.workspace.get_run(child_id),
+    )
+
+
 def serialize_job_history_record(run_id: str, payload: Dict[str, Any], model: str = "") -> Dict[str, Any]:
     contexts = payload.get("llm_fallback_contexts", [])
     return {
