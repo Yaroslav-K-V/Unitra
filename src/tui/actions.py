@@ -8,9 +8,9 @@ from src.config import load_config
 from src.container import build_container, get_container
 from src.serializers import (
     serialize_agent_profile,
+    serialize_container_run,
     serialize_job_definition,
     serialize_job_result,
-    serialize_run_history_record,
     serialize_workspace_status,
     to_dict,
 )
@@ -176,13 +176,7 @@ class TuiActions:
         container = self._workspace_container(session)
         guided_runs = []
         for history_id in container.guided.list_runs(limit=limit):
-            record = container.workspace.get_run(history_id)
-            payload = serialize_run_history_record(
-                history_id,
-                record,
-                model=container.config.ai_model,
-                run_loader=lambda child_id: container.workspace.get_run(child_id),
-            )
+            payload = serialize_container_run(container, history_id)
             if payload.get("kind") == "guided_run":
                 guided_runs.append(payload)
         result = ScreenActionResult(
@@ -201,12 +195,7 @@ class TuiActions:
         container = self._workspace_container(session)
         target = session.selected_target.to_test_target(session.active_workspace_root)
         guided = container.guided.create_core_run(target)
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, guided.history_id)
         result = ScreenActionResult(
             action="guided.create",
             ok=True,
@@ -222,12 +211,7 @@ class TuiActions:
             return missing
         container = self._workspace_container(session)
         guided = container.guided.create_job_run(name)
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, guided.history_id)
         result = ScreenActionResult(
             action="guided.create",
             ok=True,
@@ -242,12 +226,7 @@ class TuiActions:
         if missing:
             return missing
         container = self._workspace_container(session)
-        payload = serialize_run_history_record(
-            history_id,
-            container.workspace.get_run(history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, history_id)
         result = ScreenActionResult(
             action="guided.show",
             ok=payload.get("status") != "cancelled",
@@ -275,12 +254,7 @@ class TuiActions:
             use_ai_generation=use_ai_generation,
             use_ai_repair=use_ai_repair,
         )
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, guided.history_id)
         result = ScreenActionResult(
             action="guided.approve",
             ok=True,
@@ -296,12 +270,7 @@ class TuiActions:
             return missing
         container = self._workspace_container(session)
         guided = container.guided.skip_step(history_id, step_id)
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, guided.history_id)
         result = ScreenActionResult(
             action="guided.skip",
             ok=True,
@@ -317,12 +286,7 @@ class TuiActions:
             return missing
         container = self._workspace_container(session)
         guided = container.guided.reject_step(history_id, step_id)
-        payload = serialize_run_history_record(
-            guided.history_id,
-            container.workspace.get_run(guided.history_id),
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, guided.history_id)
         result = ScreenActionResult(
             action="guided.reject",
             ok=True,
@@ -337,13 +301,7 @@ class TuiActions:
         if missing:
             return missing
         container = self._workspace_container(session)
-        record = container.workspace.get_run(history_id)
-        payload = serialize_run_history_record(
-            history_id,
-            record,
-            model=container.config.ai_model,
-            run_loader=lambda child_id: container.workspace.get_run(child_id),
-        )
+        payload = serialize_container_run(container, history_id)
         result = ScreenActionResult(
             action="runs.show",
             ok=payload.get("kind") == "guided_run" or payload.get("run", {}).get("returncode") in (None, 0),

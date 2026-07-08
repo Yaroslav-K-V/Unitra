@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from typing import List
 
 from src.application.exceptions import ValidationError
@@ -94,43 +95,11 @@ class WorkspaceRepository:
         self._write(self.config_path, text)
 
     def save_ai_policy(self, ai_policy: WorkspaceAiPolicy) -> WorkspaceAiPolicy:
-        config = self.load_config()
-        self.save_config(
-            WorkspaceConfig(
-                root_path=config.root_path,
-                source_include=config.source_include,
-                source_exclude=config.source_exclude,
-                test_root=config.test_root,
-                test_path_strategy=config.test_path_strategy,
-                naming_strategy=config.naming_strategy,
-                preferred_pytest_args=config.preferred_pytest_args,
-                selected_agent_profile=config.selected_agent_profile,
-                ai_policy=ai_policy,
-                ai_backend=config.ai_backend,
-                custom_generators=config.custom_generators,
-                cache_dir=config.cache_dir,
-            )
-        )
+        self.save_config(replace(self.load_config(), ai_policy=ai_policy))
         return ai_policy
 
     def save_ai_backend(self, ai_backend: AiBackendConfig) -> AiBackendConfig:
-        config = self.load_config()
-        self.save_config(
-            WorkspaceConfig(
-                root_path=config.root_path,
-                source_include=config.source_include,
-                source_exclude=config.source_exclude,
-                test_root=config.test_root,
-                test_path_strategy=config.test_path_strategy,
-                naming_strategy=config.naming_strategy,
-                preferred_pytest_args=config.preferred_pytest_args,
-                selected_agent_profile=config.selected_agent_profile,
-                ai_policy=config.ai_policy,
-                ai_backend=ai_backend,
-                custom_generators=config.custom_generators,
-                cache_dir=config.cache_dir,
-            )
-        )
+        self.save_config(replace(self.load_config(), ai_backend=ai_backend))
         return ai_backend
 
     @staticmethod

@@ -13,6 +13,7 @@ from src.container import container_for_root as _build_root_container, normalize
 from src.serializers import (
     serialize_ai_policy,
     serialize_agent_profile,
+    serialize_container_run,
     serialize_job_result,
     serialize_run_history_record,
     serialize_workspace_status,
@@ -324,12 +325,7 @@ def workspace_guided_plan():
         guided = container.guided.create_job_run(body.get("workflow_name", "") or body.get("job_name", ""))
     else:
         guided = container.guided.create_core_run(_target_from_body(body, root))
-    payload = serialize_run_history_record(
-        guided.history_id,
-        container.workspace.get_run(guided.history_id),
-        model=container.config.ai_model,
-        run_loader=lambda child_id: container.workspace.get_run(child_id),
-    )
+    payload = serialize_container_run(container, guided.history_id)
     _invalidate_workspace_cache(root)
     return jsonify(payload)
 
@@ -353,12 +349,7 @@ def workspace_guided_step():
             use_ai_generation=bool(body.get("use_ai_generation", False)),
             use_ai_repair=bool(body.get("use_ai_repair", False)),
         )
-    payload = serialize_run_history_record(
-        guided.history_id,
-        container.workspace.get_run(guided.history_id),
-        model=container.config.ai_model,
-        run_loader=lambda child_id: container.workspace.get_run(child_id),
-    )
+    payload = serialize_container_run(container, guided.history_id)
     _invalidate_workspace_cache(root)
     return jsonify(payload)
 
@@ -368,12 +359,7 @@ def workspace_guided_run():
     root = request.args.get("root", ".")
     history_id = request.args.get("history_id", "")
     container = _container_for_root(root)
-    payload = serialize_run_history_record(
-        history_id,
-        container.workspace.get_run(history_id),
-        model=container.config.ai_model,
-        run_loader=lambda child_id: container.workspace.get_run(child_id),
-    )
+    payload = serialize_container_run(container, history_id)
     return jsonify(payload)
 
 
