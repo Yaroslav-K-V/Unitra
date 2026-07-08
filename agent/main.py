@@ -103,9 +103,35 @@ class AiCallError(Exception):
 
 
 def _classify_error(exc: BaseException) -> str:
-    """Map provider exceptions to one of our stable error codes."""
+    """Map provider exceptions to one of our stable error codes.
+
+    Order matters: non-retryable client errors (auth, bad request) are checked
+    before the transient buckets so we don't waste retries on failures that will
+    never succeed on their own (e.g. a rejected API key or an unknown model).
+    """
     msg = str(exc).lower()
     name = type(exc).__name__.lower()
+    # Non-retryable client errors — retrying can't fix a bad key or bad request.
+    if (
+        "401" in msg
+        or "403" in msg
+        or "unauthorized" in msg
+        or "authentication" in name
+        or "authentication" in msg
+        or "invalid api key" in msg
+        or "permission" in msg
+    ):
+        return "AI_AUTH"
+    if (
+        "400" in msg
+        or "404" in msg
+        or "not found" in msg
+        or "invalid request" in msg
+        or "badrequest" in name
+        or "notfound" in name
+    ):
+        return "AI_INVALID_REQUEST"
+    # Transient errors — worth a retry with backoff.
     if "rate" in msg or "429" in msg or "ratelimit" in name:
         return "AI_RATE_LIMIT"
     if "timeout" in msg or "timed out" in msg or "timeout" in name:
@@ -187,10 +213,7 @@ def _get_openai_client(
 ) -> "OpenAI":
     """Return a cached OpenAI client configured for the given provider."""
     if OpenAI is None:
-        raise EnvironmentError(
-            "The 'openai' package is required for AI features. "
-            "Install it with: pip install openai"
-        )
+        raise EnvironmentError("The 'openai' package is required for AI features. Install it with: pip install openai")
 
     resolved_provider, resolved_key, resolved_base_url, default_headers, _ = _resolve_provider_config(
         provider=provider,

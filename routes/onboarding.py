@@ -26,6 +26,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from routes._errors import error_response
 from routes._observability import log_event
+from src.infrastructure.settings_repository import EnvSettingsRepository
 
 log = logging.getLogger(__name__)
 onboarding_bp = Blueprint("onboarding", __name__)
@@ -55,21 +56,22 @@ def _write_state(state: dict) -> None:
 
 
 def _ai_configured() -> tuple[bool, str]:
-    """Look at the .env (read by SettingsService) to see whether *any* provider
-    is set up.  Returns (configured, hint)."""
-    env_path = pathlib.Path(current_app.root_path) / ".env"
-    env = {}
-    if env_path.exists():
-        for line in env_path.read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.startswith("#"):
-                k, _, v = line.partition("=")
-                env[k.strip()] = v.strip()
-    provider = (env.get("AI_PROVIDER") or "ollama").strip().lower()
+    """Resolve the effective provider + credentials and report whether AI is set up.
+
+    The selected provider is persisted to ``data/settings.json`` (with ``.env``
+    ``AI_PROVIDER`` as a fallback), so we read through ``EnvSettingsRepository``
+    — the same resolution the runtime uses — instead of hand-parsing ``.env``.
+    Otherwise switching providers in the UI (which never touches ``.env``) would
+    leave this step reporting a stale provider.  Returns (configured, hint).
+    """
+    root = pathlib.Path(current_app.root_path)
+    loaded = EnvSettingsRepository(env_path=str(root / ".env"), default_model="").load()
+    provider = str(loaded.get("AI_PROVIDER") or "ollama").strip().lower()
     if provider == "ollama":
         return True, "Local Ollama needs no key."
-    if provider == "openai" and (env.get("OPENAI_API_KEY") or env.get("API_KEY")):
+    if provider == "openai" and (loaded.get("OPENAI_API_KEY") or loaded.get("API_KEY")):
         return True, "OpenAI key on file."
-    if provider == "openrouter" and env.get("OPENROUTER_API_KEY"):
+    if provider == "openrouter" and loaded.get("OPENROUTER_API_KEY"):
         return True, "OpenRouter key on file."
     return False, f"No credentials for provider {provider!r}."
 
@@ -108,9 +110,14 @@ def onboarding_status():
             "id": "test_connection",
             "title": "Test the connection",
             "description": "Verify the provider's /models endpoint responds.",
-            # We can't tell synchronously whether the last test passed without
-            # storing state; the SPA marks this done after a successful ping.
+            # The server can't know synchronously whether the last test passed
+            # without persisting state, so this step is tracked entirely by the
+            # SPA (it flips done=true after a successful ping).  It is therefore
+            # excluded from the server-computed completeness below — otherwise
+            # `complete` could never become true and `pending_count` was always
+            # inflated by one.
             "done": False,
+            "client_tracked": True,
             "hint": "Click 'Test connection' in Settings.",
         },
         {
@@ -121,7 +128,8 @@ def onboarding_status():
             "hint": ws_hint,
         },
     ]
-    pending = [s for s in steps if not s["done"]]
+    # Only steps the server can actually evaluate count toward completeness.
+    server_pending = [s for s in steps if not s.get("client_tracked") and not s["done"]]
     return jsonify(
         {
             "acknowledged": acknowledged,
@@ -129,10 +137,10 @@ def onboarding_status():
             # nothing actionable left.  This way new pending steps (e.g. user
             # cleared their .env) still surface a small banner instead of being
             # silently ignored.
-            "should_show": (not acknowledged) and len(pending) > 0,
-            "complete": len(pending) == 0,
+            "should_show": (not acknowledged) and len(server_pending) > 0,
+            "complete": len(server_pending) == 0,
             "steps": steps,
-            "pending_count": len(pending),
+            "pending_count": len(server_pending),
         }
     )
 

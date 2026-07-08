@@ -82,10 +82,11 @@ class WorkspaceService:
     def save_ai_backend(self, provider: str, model: str, base_url: str = "") -> dict:
         from src.application.workspace_models import AiBackendConfig
 
+        normalized_provider = provider.strip().lower() or "ollama"
         backend = AiBackendConfig(
-            provider=provider.strip().lower() or "ollama",
+            provider=normalized_provider,
             model=model.strip() or "llama3.2",
-            base_url=base_url.strip() or ("http://localhost:11434/v1/" if provider == "ollama" else ""),
+            base_url=base_url.strip() or ("http://localhost:11434/v1/" if normalized_provider == "ollama" else ""),
         )
         self._repository.save_ai_backend(backend)
         return {"provider": backend.provider, "model": backend.model, "base_url": backend.base_url}

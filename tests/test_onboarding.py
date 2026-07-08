@@ -43,6 +43,10 @@ def _set_recent(data_dir, items):
     (data_dir / "recent.json").write_text(json.dumps({"items": items}))
 
 
+def _set_settings(data_dir, **values):
+    (data_dir / "settings.json").write_text(json.dumps(values))
+
+
 # ── /api/onboarding/status ─────────────────────────────────────────────────
 
 
@@ -82,6 +86,28 @@ class TestStatus:
         body = client.get("/api/onboarding/status").get_json()
         ws_step = next(s for s in body["steps"] if s["id"] == "open_workspace")
         assert ws_step["done"] is True
+
+    def test_provider_from_settings_json_overrides_env(self, app, client, data_dir):
+        # The UI persists the selected provider to settings.json, not .env.
+        # A stale .env (AI_PROVIDER=ollama) must not mask an openai selection
+        # that has no key on file.
+        _set_env(app, AI_PROVIDER="ollama")
+        _set_settings(data_dir, provider="openai")
+        body = client.get("/api/onboarding/status").get_json()
+        ai_step = next(s for s in body["steps"] if s["id"] == "ai_provider")
+        assert ai_step["done"] is False
+        assert "openai" in ai_step["hint"].lower()
+
+    def test_complete_true_when_server_steps_done(self, app, client, data_dir):
+        # ollama default (ai_provider done) + a recent workspace (open_workspace
+        # done). The client-tracked test_connection step must NOT keep the
+        # server from reporting complete.
+        _set_recent(data_dir, [{"path": "/home/u/proj"}])
+        body = client.get("/api/onboarding/status").get_json()
+        assert body["complete"] is True
+        assert body["pending_count"] == 0
+        test_step = next(s for s in body["steps"] if s["id"] == "test_connection")
+        assert test_step["client_tracked"] is True
 
     def test_wizard_hidden_after_acknowledgement(self, app, client):
         client.post("/api/onboarding/complete", json={"acknowledged": True})

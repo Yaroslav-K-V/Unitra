@@ -50,7 +50,7 @@ if sys.platform.startswith("linux"):
 from flask import Flask
 from routes._security import csrf_guard
 from routes._limiter import limiter
-from routes._errors import register_error_handlers
+from routes._errors import register_error_handlers, is_debug_mode, set_debug_mode
 from routes._observability import register_observability
 from routes.pages import pages_bp
 from routes.desktop import desktop_bp
@@ -81,7 +81,24 @@ def create_app() -> Flask:
     flask_app.register_blueprint(flow_library_bp)
     flask_app.register_blueprint(ai_diagnostics_bp)
     flask_app.register_blueprint(onboarding_bp)
+    _restore_debug_mode()
     return flask_app
+
+
+def _restore_debug_mode() -> None:
+    """Seed debug mode from persisted settings at boot.
+
+    Debug is stored in settings.json; without this, a user who enabled Debug in
+    Settings would silently lose it after a restart until they re-saved. The
+    ``UNITRA_DEBUG`` env var still forces debug on regardless of the setting.
+    """
+    from src.container import get_container
+
+    try:
+        persisted = bool(get_container().settings.load_settings().debug)
+    except Exception:  # pragma: no cover - never block boot on a settings read
+        persisted = False
+    set_debug_mode(is_debug_mode() or persisted)
 
 
 app = create_app()
