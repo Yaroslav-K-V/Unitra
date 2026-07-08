@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 from importlib import import_module
 from importlib import metadata
 from typing import List, Optional, Sequence
@@ -16,6 +17,8 @@ from src.generator_plugins.base import (
 )
 from src.generator_plugins.builtin import VanillaPythonGenerator, builtin_plugins
 from src.parser import parse_classes, parse_functions
+
+log = logging.getLogger(__name__)
 
 ENTRY_POINT_GROUP = "unitra.generators"
 
@@ -92,6 +95,7 @@ class GeneratorRegistry:
             try:
                 score = int(plugin.score(context))
             except Exception:
+                log.warning("Generator plugin %r failed while scoring; skipping it.", plugin.name, exc_info=True)
                 continue
             if score > 0:
                 matches.append((score, plugin.priority, plugin))
@@ -103,6 +107,11 @@ class GeneratorRegistry:
             try:
                 generated = plugin.generate(context)
             except Exception:
+                log.warning(
+                    "Generator plugin %r failed during generation; trying the next candidate.",
+                    plugin.name,
+                    exc_info=True,
+                )
                 continue
             if generated.test_code.strip():
                 return generated
@@ -142,6 +151,7 @@ class GeneratorRegistry:
             try:
                 plugins.append(self._load_custom_plugin(factory_path, source="workspace"))
             except Exception:
+                log.warning("Failed to load custom generator %r; skipping it.", factory_path, exc_info=True)
                 continue
         return plugins
 
@@ -151,6 +161,7 @@ class GeneratorRegistry:
             try:
                 plugins.append(self._coerce_plugin(entry_point.load(), source="entry-point", factory=entry_point.value))
             except Exception:
+                log.warning("Failed to load entry-point generator %r; skipping it.", entry_point.value, exc_info=True)
                 continue
         return plugins
 
@@ -248,16 +259,16 @@ class GeneratorRegistry:
             if not hasattr(candidate, attribute):
                 try:
                     setattr(candidate, attribute, default)
-                except Exception:
-                    pass
+                except AttributeError:
+                    log.debug("Could not set default attribute %r on generator plugin.", attribute)
         if source:
             try:
                 setattr(candidate, "source", source)
-            except Exception:
-                pass
+            except AttributeError:
+                log.debug("Could not set 'source' on generator plugin.")
         if factory:
             try:
                 setattr(candidate, "factory", factory)
-            except Exception:
-                pass
+            except AttributeError:
+                log.debug("Could not set 'factory' on generator plugin.")
         return candidate

@@ -4,6 +4,7 @@ import ast
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -23,6 +24,8 @@ from src.application.workspace_models import (
 from src.generator_plugins import GeneratorRegistry
 from src.generator import generate_conftest
 from src.parser import parse_classes, parse_functions
+
+log = logging.getLogger(__name__)
 
 
 AI_REPAIR_ACTIONS = {
@@ -365,6 +368,7 @@ class AgentOrchestrator:
                 reason = "AI environment error; local AST fallback was used."
             return "", True, False, "fallback", reason
         except Exception:
+            log.warning("AI generation failed; falling back to local AST generation.", exc_info=True)
             return "", True, False, "fallback", "AI generation failed; local AST fallback was used."
         if not output or output.startswith("# No functions or classes found."):
             return "", True, False, "fallback", "AI returned no usable tests; local AST fallback was used."
@@ -475,9 +479,11 @@ class AgentOrchestrator:
                     workspace=workspace,
                     profile=profile,
                 )
-            except EnvironmentError:
+            except EnvironmentError as exc:
+                log.warning("AI repair unavailable (backend not configured): %s", exc)
                 continue
             except Exception:
+                log.warning("AI repair failed for a failure artifact; skipping it.", exc_info=True)
                 continue
             suggestions.extend(self._normalize_ai_repair_suggestions(raw_suggestions, failure))
         return suggestions
