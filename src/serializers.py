@@ -1,8 +1,11 @@
+import logging
 from dataclasses import asdict, is_dataclass
 from typing import Any, Dict, Iterable
 
 from src.application.ai_policy import AiPolicy, WorkspaceAiPolicy
 from src.application.guided_services import guided_run_from_dict
+
+log = logging.getLogger(__name__)
 
 
 # Pricing in USD per million tokens. Used by the SPA cost estimator on AI nodes.
@@ -194,6 +197,12 @@ def serialize_guided_run_record(
         try:
             raw_child = run_loader(guided.latest_child_run_id)
         except Exception:
+            log.warning(
+                "Failed to load child run %r for guided run %r.",
+                guided.latest_child_run_id,
+                run_id,
+                exc_info=True,
+            )
             raw_child = None
         if isinstance(raw_child, dict):
             latest_child_run = serialize_run_history_record(guided.latest_child_run_id, raw_child, model=model)

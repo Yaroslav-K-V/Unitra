@@ -161,6 +161,7 @@ def _workspace_dashboard_payload(root: str):
             if item.name.startswith("ollama") or item.name in {"workspace", "python"}
         ]
     except Exception:
+        log.warning("Doctor checks failed for workspace root %r; returning empty check list.", root, exc_info=True)
         doctor_checks = []
     return {
         "status": status,
