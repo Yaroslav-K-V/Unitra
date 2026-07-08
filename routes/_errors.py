@@ -62,6 +62,11 @@ ERRORS = {
         "Wait a moment and try again, or switch to a local model.",
     ),
     "AI_TIMEOUT": ("AI request timed out.", "Try a shorter snippet or a faster model."),
+    "AI_AUTH": ("AI provider rejected the credentials.", "Check the API key in Settings."),
+    "AI_INVALID_REQUEST": (
+        "AI provider rejected the request.",
+        "Verify the selected model exists for this provider.",
+    ),
     "AI_INVALID_OUTPUT": (
         "AI returned output that isn't valid Python.",
         "Try again — the AST scaffold has been shown as a fallback.",
@@ -143,8 +148,13 @@ def register_error_handlers(app) -> None:
 
         @app.errorhandler(AiCallError)
         def _on_ai_failure(exc):
-            # AiCallError carries a stable .code (AI_RATE_LIMIT / AI_TIMEOUT / AI_UNAVAILABLE).
-            status = 429 if exc.code == "AI_RATE_LIMIT" else 408 if exc.code == "AI_TIMEOUT" else 503
+            # AiCallError carries a stable .code — map it to the right HTTP status.
+            status = {
+                "AI_RATE_LIMIT": 429,
+                "AI_TIMEOUT": 408,
+                "AI_AUTH": 401,
+                "AI_INVALID_REQUEST": 400,
+            }.get(exc.code, 503)
             return error_response(exc.code, message=str(exc), status=status, exc=exc)
 
     @app.errorhandler(TimeoutError)

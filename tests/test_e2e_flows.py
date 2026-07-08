@@ -412,3 +412,29 @@ def test_ai_retry_succeeds_on_second_attempt():
     result = _call_with_retry(flaky, max_attempts=3, base_delay=0.001)
     assert result == "ok"
     assert calls["n"] == 2
+
+
+def test_ai_retry_does_not_retry_terminal_client_errors():
+    """Auth / bad-request failures are terminal — retrying can't fix them, so
+    _call_with_retry must raise after a single attempt."""
+    from agent.main import _call_with_retry, AiCallError, _classify_error, _is_retryable
+
+    assert _classify_error(Exception("Error code: 401 - invalid api key")) == "AI_AUTH"
+    assert _classify_error(Exception("HTTP 400 Bad Request")) == "AI_INVALID_REQUEST"
+    assert _classify_error(Exception("model_not_found: 404 not found")) == "AI_INVALID_REQUEST"
+    assert _is_retryable("AI_AUTH") is False
+    assert _is_retryable("AI_INVALID_REQUEST") is False
+
+    import pytest
+
+    for message, expected_code in (("401 unauthorized", "AI_AUTH"), ("400 invalid request", "AI_INVALID_REQUEST")):
+        calls = {"n": 0}
+
+        def fails():
+            calls["n"] += 1
+            raise Exception(message)
+
+        with pytest.raises(AiCallError) as ei:
+            _call_with_retry(fails, max_attempts=3, base_delay=0.001)
+        assert ei.value.code == expected_code
+        assert calls["n"] == 1  # no retries on terminal errors
